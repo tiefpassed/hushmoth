@@ -63,7 +63,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 7</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -185,12 +185,12 @@ function boxes(g, extra) {
 function hit(b, x, y) { const cx = clamp(x, b.x0, b.x1), cy = clamp(y, b.y0, b.y1); return (cx - x) ** 2 + (cy - y) ** 2 < R * R; }
 const MIC_EXTRA = 0.05;
 // Cats hear by real distance: full loudness within R0, then 6 dB quieter per doubling of distance, nothing beyond HEAR.
-const R0 = 0.2, HEAR = 0.6; // HEAR stays inside the phone-portrait lookahead (~0.8 units), so a cat is always visible before it can hear you
+const R0 = 0.12, HEAR = 0.6; // HEAR stays inside the phone-portrait lookahead (~0.8 units), so a cat is always visible before it can hear you
 function catPos(s, z) { const h = s.crs.hush[z], g = s.crs.gates[h.catGate]; if (!g) return null; return { x: g.x + GW / 2, y: g.c - (g.gap + s.extra) / 2 + CAT_H * 0.5 }; }
 function threat(s) { // loudness of you as heard by the nearest sleeping cat, 1 = wakes it
   let best = 0, zi = -1, dist = Infinity;
   s.crs.hush.forEach((h, i) => { const c = catPos(s, i); if (!c) return; const d = Math.hypot(s.x - c.x, s.y - c.y); if (d > HEAR) return;
-    const k = Math.max(d, R0) / R0, t = s.mode === 'mic' ? s.noise - 20 * Math.log10(k) / (s.span || 20) : s.noise / k;
+    const k = Math.max(d, R0) / R0, t = s.mode === 'mic' ? s.noise - 20 * Math.log10(k) / (s.span || 20) : s.noise / (k * k); // wingbeats fade with the square of distance
     if (t > best || zi < 0) { best = t; zi = i; dist = d; } });
   return { t: Math.max(0, best), z: zi, d: dist };
 }
