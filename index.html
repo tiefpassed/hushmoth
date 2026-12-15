@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hushmoth</title>
+<meta name="claude:search" content="Hushmoth is a one-minute daily game: steer a moth through a sleeping house at night by humming into the microphone, or by holding and releasing a tap. Your note sets your height, silence makes you sink, and over sleeping cats you must stay quiet. One try a day on the same course for everyone, unlimited practice, and a spoiler-free share grid like a daily word puzzle. Each course is a hidden lullaby: every lamp you pass rings a music-box note pitched by how high you flew.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a bedtime story told by someone who finds your failure funny
+   PICTURE the sleeping house itself: lamps, book stacks, cats, a moon in the window
+   COLOUR aubergine night, lilac moonlight, warm lampglow, one coral for danger; same night in both themes */
+:root{color-scheme:dark;--bg:#1b0d24;--deep:#120819;--ink:#f3ecff;--mute:#b9a9cc;--lil:#c9b8ff;--co:#ff6a55;--warm:#ffd9a0;--rule:#3b2549;--card:#24132f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#app{height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:10px max(16px,env(safe-area-inset-left,0px)) 6px}
+h1{font:600 clamp(26px,5vw,36px)/1.05 Fredoka,system-ui,sans-serif;margin:0;color:var(--ink)}
+h2{font:600 clamp(28px,5vw,40px)/1.05 Fredoka,system-ui,sans-serif;margin:0 0 6px}
+p{margin:0 0 10px}
+.mute{color:var(--mute)}
+.small{font-size:14px;color:var(--mute)}
+#stagewrap{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;background:linear-gradient(#2d1740 50%,#3b2230 50%);touch-action:none;user-select:none;-webkit-user-select:none}
+#stage{position:relative;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+canvas{display:block;width:100%;height:100%}
+#hud{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;padding:10px max(16px,env(safe-area-inset-left,0px));align-items:center}
+.lab{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
+#prog{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;height:12px;margin-top:3px}
+#prog i{background:var(--rule);border-radius:3px}
+#prog i.ok{background:var(--lil)}#prog i.bad{background:var(--co)}#prog i.now{background:linear-gradient(90deg,var(--lil) var(--p,0%),var(--rule) var(--p,0%))}
+#meter{position:relative;height:12px;background:var(--rule);border-radius:6px;margin-top:3px;overflow:hidden}
+#meter i{position:absolute;inset:0 auto 0 0;width:0;background:var(--lil);border-radius:6px}
+#meter.hush i{background:var(--warm)}#meter.over i{background:var(--co)}
+#meter b{position:absolute;top:0;bottom:0;left:66.6%;width:2px;background:var(--ink);opacity:.7}
+.ov{position:fixed;inset:0;display:none;place-items:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));background:rgba(18,8,25,.72);overflow:auto;z-index:5}
+.ov.on{display:grid}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:18px;padding:22px;max-width:460px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--deep);border-radius:12px;padding:4px;gap:4px;margin:14px 0 8px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--mute);font:600 17px Fredoka,system-ui,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--lil);color:var(--deep)}
+.pill{min-height:44px;border:1px solid var(--rule);border-radius:22px;background:transparent;color:var(--mute);font:600 15px Fredoka,system-ui,sans-serif;padding:0 16px;cursor:pointer;margin-bottom:4px}
+.pill[aria-pressed=true]{color:var(--warm);border-color:var(--warm)}
+#tune{font:600 18px Fredoka,system-ui,sans-serif;color:var(--lil);margin:0 0 10px}
+.btn{display:block;width:100%;min-height:50px;border:0;border-radius:14px;font:600 18px Fredoka,system-ui,sans-serif;cursor:pointer;margin-top:10px;background:var(--rule);color:var(--ink)}
+.btn.main{background:var(--warm);color:#2a1408}
+.btn:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+#howto{min-height:3em}
+.note{background:rgba(255,106,85,.12);border-left:3px solid var(--co);padding:8px 10px;border-radius:6px;font-size:14px;margin:10px 0 0}
+#big{font:600 clamp(48px,12vw,72px)/1 Fredoka,system-ui,sans-serif;color:var(--warm)}
+#epi{font-size:18px;margin:10px 0 14px}
+pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;white-space:pre-wrap;margin:0;user-select:text;-webkit-user-select:text}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#lvl{height:14px;background:var(--deep);border-radius:7px;overflow:hidden;margin:12px 0 6px}
+#lvl i{display:block;height:100%;width:0;background:var(--lil)}
+#calt{font-size:20px;font-weight:700;margin:6px 0}
+.stats{display:flex;gap:18px;margin:12px 0 0;flex-wrap:wrap}
+.stats div{font-size:13px;color:var(--mute)}.stats b{display:block;font:600 24px Fredoka,system-ui,sans-serif;color:var(--ink)}
+@media(max-width:420px){.card{padding:18px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span></header>
+  <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
+  <div id="hud">
+    <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
+    <div><div class="lab"><span id="meterl">Noise</span><span id="model">Tap</span></div><div id="meter"><i></i><b></b></div></div>
+  </div>
+</div>
+
+<section class="ov on" id="ov-intro" aria-label="Start">
+  <div class="card">
+    <h2 id="nightl">Night 1</h2>
+    <p>Cross the sleeping house before morning. Lamps and book stacks block the way, and some stacks have a cat asleep on top. Wake a cat and it's over.</p>
+    <div class="seg" role="group" aria-label="Control">
+      <button id="m-mic" aria-pressed="false">Hum</button>
+      <button id="m-touch" aria-pressed="true">Tap</button>
+    </div>
+    <p class="small" id="howto"></p>
+    <button class="pill" id="b-snd" aria-pressed="true">Lullaby on</button>
+    <button class="pill" id="b-ph" aria-pressed="false">Headphones</button>
+    <div id="micnote"></div>
+    <button class="btn main" id="b-daily">Fly tonight's course</button>
+    <button class="btn" id="b-prac">Practice on a random course</button>
+    <div class="stats" id="stats"></div>
+    <p class="small" style="margin-top:12px">Grey tallies on the floor are a simulated crowd, because there's no server yet. Your own earlier crashes tonight show as faint moths. No account, and nothing leaves your device.</p>
+  </div>
+</section>
+
+<section class="ov" id="ov-calib" aria-label="Tune in">
+  <div class="card">
+    <h2>Tune in</h2>
+    <p id="calt">Stay silent for a moment…</p>
+    <div id="lvl"><i></i></div>
+    <p class="small" id="cals">Measuring how quiet your room is.</p>
+    <button class="btn" id="b-calx">Cancel</button>
+  </div>
+</section>
+
+<section class="ov" id="ov-over" aria-label="Result">
+  <div class="card">
+    <div id="big">0%</div>
+    <p id="epi"></p>
+    <p id="tune"></p>
+    <pre id="share"></pre>
+    <div class="row"><button class="btn main" id="b-copy">Copy result</button><button class="btn" id="b-again">Practice</button></div>
+    <div class="row"><button class="btn" id="b-mine">Play your lullaby</button><button class="btn" id="b-true">Hear the real tune</button></div>
+    <button class="btn" id="b-home">Back</button>
+    <p class="small" id="next" style="margin:12px 0 0"></p>
+    <div class="stats" id="stats2"></div>
+  </div>
+</section>
+
+<script>
+// Hushmoth core: daily course, physics, pitch detection, share text, epitaphs. Pure, no DOM.
+(function (root) {
+const SPEED = 0.5, LEN = 30, R = 0.026, GW = 0.16, SHADE = 0.11, CORD = 0.018, CAT_H = 0.075;
+const MOTH_X = 0.32; // moth's screen offset from the view's left edge, in course units
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pad = n => String(n).padStart(2, '0');
+function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+const EPOCH = Date.UTC(2026, 11, 13);
+function dayNumber(key) { const [y, m, d] = key.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - EPOCH) / 864e5) + 1; }
+const CATS = ['Mochi', 'Biscuit', 'Admiral Fluff', 'Pepper', 'Noodle', 'Duchess', 'Sir Purrcival', 'Toast', 'Miso', 'Gravy', 'Dr. Whiskers', 'Beans'];
+const BOOKS = ['#e0604f', '#f2c14e', '#5aa2c8', '#c9b8ff', '#ef8fb1', '#7fc7a6', '#f4ead5', '#9a8bd6'];
+
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19]; // major pentatonic, degrees 0..8
+const ROOT = 72; // C5, music-box register
+// One fixed pitch-to-height map for every gate: the root sits at Y0, each semitone is KS higher.
+// So humming a note relative to your own root puts the moth exactly at that note's gap.
+const Y0 = 0.30, KS = 0.31 / 9, TOP = 4; // the melody uses degrees 0..4 (C D E G A), 9 semitones
+const yOfSemis = st => Y0 + KS * st, semisOfY = y => (y - Y0) / KS;
+// Lullaby-shaped melody: 4-note phrases, mostly steps, A A' B A'' form, phrases resolve home.
+function melody(r, n) {
+  const phrase = (start, end) => { const a = [start]; let d = start; for (let k = 1; k < 3; k++) { d = clamp(d + [-2, -1, -1, 1, 1, 2][(r() * 6) | 0], 0, TOP); a.push(d); } a.push(end); return a; };
+  const home = [2, 4, 1, 0], out = []; // phrase endings E, A, D, then home on C
+  let A = phrase(2 + ((r() * 3) | 0), 2);
+  for (let k = 0; out.length < n; k++) {
+    const sec = k % 4;
+    if (sec === 0 || sec === 3) { if (k > 0) A = A.map((d, j) => j === 3 ? d : clamp(d + (r() < 0.35 ? (r() < 0.5 ? -1 : 1) : 0), 0, TOP)); out.push(...A.slice(0, 3), home[sec]); }
+    else if (sec === 1) out.push(...A.slice(0, 2), clamp(A[2] + 1, 0, TOP), 4);
+    else out.push(...phrase(3 + ((r() * 2) | 0), 1));
+  }
+  return out;
+}
+const degOf = y => { const st = semisOfY(y); let b = 0; SCALE.forEach((v, i) => { if (Math.abs(v - st) < Math.abs(SCALE[b] - st)) b = i; }); return b; }; // nearest scale note
+const midiOf = d => ROOT + SCALE[d];
+function course(seed) {
+  const r = rng(hash('hushmoth:' + seed));
+  const hush = [];
+  for (let hx = 4.5 + r() * 2; hx < LEN - 4.5;) { const len = 2.6 + r() * 1.0; hush.push({ x0: hx, x1: hx + len, cat: CATS[(r() * CATS.length) | 0] }); hx += len + 3.2 + r() * 3; }
+  // the course is a lullaby: each gate is one note of a pentatonic melody, its gap height is the pitch
+  const mel = melody(r, 40);
+  const gates = [];
+  for (let x = 2.4, i = 0; x < LEN - 1.2; i++) {
+    const p = x / LEN, z = hush.find(h => x + GW > h.x0 && x < h.x1);
+    const gap = Math.min(0.42, (z ? 0.42 : 0.42 - 0.14 * p) + (r() - 0.5) * 0.04);
+    const deg = mel[i], c = yOfSemis(SCALE[deg]);
+    const books = []; for (let h = 0; h < 1;) { const bh = 0.035 + r() * 0.03; books.push({ h: bh, w: 0.6 + r() * 0.4, col: BOOKS[(r() * BOOKS.length) | 0], dx: (r() - .5) * 0.2 }); h += bh; }
+    gates.push({ x, c, gap, deg, zone: z ? hush.indexOf(z) : -1, books, cat: false });
+    x += (i % 4 === 3 ? 1.85 : 1.45) - 0.45 * p + r() * 0.2; // a breath after every phrase
+  }
+  const last = gates[gates.length - 1]; last.deg = 0; last.c = yOfSemis(0); // the song ends on its root
+  // one cat per hush zone, asleep on the book stack nearest the zone's middle
+  hush.forEach((z, i) => { const zs = gates.filter(g => g.zone === i); if (!zs.length) return; const mid = (z.x0 + z.x1) / 2; zs.sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid)); const g = zs[0]; g.cat = true; z.catGate = gates.indexOf(g);
+    // the cat hears you only within 2/3 of the old zone, centred on where it sleeps
+    const cx = g.x + GW / 2; z.x0 = cx - HEAR; z.x1 = cx + HEAR; });
+  gates.forEach(g => { const zi = hush.findIndex(h => g.x + GW > h.x0 && g.x < h.x1); g.zone = zi; });
+  return { seed, gates, hush, len: LEN };
+}
+// collision boxes for a gate (gap widened by `extra` in mic mode)
+function boxes(g, extra) {
+  const lo = g.c - (g.gap + extra) / 2, hi = g.c + (g.gap + extra) / 2, b = [];
+  b.push({ x0: g.x, x1: g.x + GW, y0: 0, y1: lo, k: 'books' });
+  if (g.cat) b.push({ x0: g.x + 0.02, x1: g.x + GW - 0.02, y0: lo, y1: lo + CAT_H, k: 'cat' });
+  b.push({ x0: g.x - 0.02, x1: g.x + GW + 0.02, y0: hi, y1: hi + SHADE, k: 'lamp' });
+  b.push({ x0: g.x + GW / 2 - CORD / 2, x1: g.x + GW / 2 + CORD / 2, y0: hi + SHADE, y1: 1.2, k: 'cord' });
+  return b;
+}
+function hit(b, x, y) { const cx = clamp(x, b.x0, b.x1), cy = clamp(y, b.y0, b.y1); return (cx - x) ** 2 + (cy - y) ** 2 < R * R; }
+const MIC_EXTRA = 0.05;
+// Cats hear by real distance: full loudness within R0, then 6 dB quieter per doubling of distance, nothing beyond HEAR.
+const R0 = 0.3, HEAR = 1.1;
+function catPos(s, z) { const h = s.crs.hush[z], g = s.crs.gates[h.catGate]; if (!g) return null; return { x: g.x + GW / 2, y: g.c - (g.gap + s.extra) / 2 + CAT_H * 0.5 }; }
+function threat(s) { // loudness of you as heard by the nearest sleeping cat, 1 = wakes it
+  let best = 0, zi = -1, dist = Infinity;
+  s.crs.hush.forEach((h, i) => { const c = catPos(s, i); if (!c) return; const d = Math.hypot(s.x - c.x, s.y - c.y); if (d > HEAR) return;
+    const k = Math.max(d, R0) / R0, t = s.mode === 'mic' ? s.noise - 20 * Math.log10(k) / (s.span || 20) : s.noise / k;
+    if (t > best || zi < 0) { best = t; zi = i; dist = d; } });
+  return { t: Math.max(0, best), z: zi, d: dist };
+}
+function newRun(crs, mode) { return { crs, mode, x: 0, y: 0.6, vy: 0.15, t: 0, noise: 0, loud: 0, dead: false, cause: '', done: false, peakNoise: 0, quietFor: 0, wob: [], sections: new Array(10).fill(0), notes: [], next: 0, extra: mode === 'mic' ? MIC_EXTRA : 0 }; }
+function zoneAt(crs, x) { return crs.hush.findIndex(h => x >= h.x0 && x <= h.x1); }
+// input: touch {hold, onsets}; mic {voiced, target (0..1), level (noise fraction, 1 = limit)}
+function step(s, inp, dt) {
+  if (s.dead || s.done) return s;
+  s.t += dt; s.x += SPEED * dt;
+  if (s.mode === 'touch') {
+    s.vy += (inp.hold ? 1.0 : -0.7) * dt; s.vy = clamp(s.vy, -0.45, 0.45);
+    s.noise = Math.max(0, s.noise - 0.6 * dt) + 0.33 * (inp.onsets || 0);
+    s.quietFor = inp.hold ? 0 : s.quietFor + dt;
+  } else {
+    if (inp.voiced) { const want = clamp((inp.target - s.y) * 3.2, -0.6, 0.6); s.vy += (want - s.vy) * Math.min(1, dt * 10); s.quietFor = 0; s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); }
+    else { s.vy = Math.max(-0.42, s.vy - 0.9 * dt); s.quietFor += dt; }
+    s.noise += ((inp.level || 0) - s.noise) * Math.min(1, dt * 12);
+  }
+  s.y += s.vy * dt;
+  if (s.y > 1 - R) { s.y = 1 - R; s.vy = Math.min(0, s.vy); }
+  const th = threat(s), z = th.z; s.threat = th.t; s.catDist = th.d;
+  if (z >= 0) { s.peakNoise = Math.max(s.peakNoise, th.t); if (th.t > 1) { s.loud += dt; if (s.mode === 'touch' || s.loud > 0.12) return die(s, 'woke', z); } else s.loud = 0; } else s.loud = 0;
+  if (s.y < R) return die(s, 'floor');
+  for (const g of s.crs.gates) { if (g.x > s.x + 0.4) break; if (g.x + GW < s.x - 0.1) continue; for (const b of boxes(g, s.extra)) if (hit(b, s.x, s.y)) return die(s, b.k, g.zone, g); }
+  const gs = s.crs.gates; // passing a gate's middle plays its note, pitched by where you flew through
+  while (s.next < gs.length && s.x >= gs[s.next].x + GW / 2) { const g = gs[s.next], d = degOf(s.y); s.notes.push({ t: s.t, deg: d, want: g.deg, ok: d === g.deg, y: s.y, x: s.x, hush: g.zone >= 0 }); s.next++; }
+  const sec = Math.min(9, Math.floor(s.x / s.crs.len * 10)); for (let i = 0; i < sec; i++) s.sections[i] = 1;
+  if (s.x >= s.crs.len) { s.done = true; s.sections.fill(1); }
+  return s;
+}
+function die(s, cause, zone, gate) { s.dead = true; s.cause = cause; s.zone = zone; s.sections[Math.min(9, Math.floor(s.x / s.crs.len * 10))] = 2; return s; }
+const pct = s => s.done ? 100 : Math.min(99, Math.floor(s.x / s.crs.len * 100));
+const metres = s => Math.round(s.x * 4);
+
+function tune(notes) { return { ok: notes.filter(n => n.ok).length, n: notes.length }; }
+function shareText(o) { // o: {day, pct, sections, mode, done, tune}
+  const sq = o.sections.map(v => v === 1 ? '🟩' : v === 2 ? '🟥' : '⬜').join('');
+  return `Hushmoth #${o.day} ${o.done ? '🌙 made it home' : o.pct + '%'}\n${sq}\n${o.mode === 'mic' ? 'hummed' : 'tapped'}${o.tune && o.tune.n ? ` · ♪ ${o.tune.ok}/${o.tune.n} in tune` : ''}${o.practice ? ' · practice' : ''}`;
+}
+
+function pick(arr, r) { return arr[(r() * arr.length) | 0]; }
+function epitaph(s, r) {
+  r = r || Math.random; const p = pct(s), m = metres(s), cat = s.zone >= 0 && s.crs.hush[s.zone] ? s.crs.hush[s.zone].cat : 'The cat';
+  if (s.done) return pick([`You crossed the whole house without waking a soul. Nobody will ever know, which is the point.`, `Home. ${s.mode === 'mic' ? 'A steady hum for a full minute. Monks train years for that.' : 'Long holds, few flutters. Restraint looks good on you.'}`], r);
+  const wob = s.wob.length > 20 ? stdev(s.wob) : 0;
+  const lines = {
+    woke: s.mode === 'mic'
+      ? [`You hummed at ${Math.round(s.peakNoise * 100)}% of whisper volume over a sleeping cat. ${cat} is awake now and will remember your face.`, `${cat} opened one eye. Then the other. You were too loud, and now you are lunch.`, `Rule one of the night house: never hum at a sleeping cat. ${cat} has filed a complaint.`]
+      : [`Too much fluttering over ${cat}. Every tap is a wingbeat, and cats count wingbeats.`, `${cat} woke up to your frantic tapping. Glide, don't flap.`, `You panicked over a sleeping cat. ${cat} did not.`],
+    cat: [`You flew straight into ${cat}. Bold. Fatal, but bold.`, `You landed on ${cat}. Cats are not landing pads.`],
+    lamp: [`Flew into a lamp. As a moth. Your ancestors are proud.`, `Lamp. Of course it was the lamp. It's always the lamp.`, `You went toward the light. Classic.`],
+    cord: [`Tangled in a lamp cord. There was a whole gap right there.`, `You tried to sneak over the lamp. The cord had other plans.`],
+    books: [`Crashed into a stack of unread books. Fitting.`, `Hit the books, literally, and only them.`, `Knocked over a pile of books. Somebody's going to wake up for that.`],
+    floor: s.mode === 'mic'
+      ? [`You went quiet for ${s.quietFor.toFixed(1)} seconds and the floor got you. Silence isn't flying, it's falling.`, `You stopped humming. Moths need the hum. That's in the rules now.`]
+      : [`You let go. The floor didn't.`, `Gravity: 1. Moth: 0.`],
+  };
+  let msg = pick(lines[s.cause] || [`Something went wrong, mostly you.`], r);
+  if (s.mode === 'mic' && wob > 1.6 && s.cause !== 'woke') msg += ` Your note wandered by ${wob.toFixed(1)} semitones; steady is the whole game.`;
+  if (p < 5) msg += ` That was ${m} metres. Most bath towels are longer.`;
+  else if (p >= 90) msg += ` ${p}%. So close the moon could see you.`;
+  return msg;
+}
+function stdev(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); }
+
+// simulated crowd: how many of 1000 pretend players fell at each gate (deterministic, no server)
+function crowd(crs) {
+  const r = rng(hash('crowd:' + crs.seed)); let alive = 1000; const out = [];
+  crs.gates.forEach((g, i) => { const prev = crs.gates[i - 1]; const d = prev ? Math.abs(g.c - prev.c) : 0; const risk = clamp(0.02 + d * 0.25 + (0.42 - g.gap) * 0.5 + (g.cat ? 0.08 : 0) + (g.zone >= 0 ? 0.03 : 0) + r() * 0.03, 0.01, 0.4); const n = Math.round(alive * risk); alive -= n; out.push(n); });
+  return { perGate: out, finished: alive };
+}
+
+// YIN pitch detector on a mono buffer. Returns {f, clarity} (clarity 0..1, higher = more tonal).
+function detectPitch(buf, sr, fmin, fmax) {
+  fmin = fmin || 75; fmax = fmax || 900;
+  const W = Math.min(1024, buf.length >> 1), tmin = Math.floor(sr / fmax), tmax = Math.min(Math.ceil(sr / fmin), buf.length - W - 1);
+  const d = new Float32Array(tmax + 2); let run = 0; d[0] = 1;
+  for (let t = 1; t <= tmax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = buf[i] - buf[i + t]; s += v * v; } run += s; d[t] = run ? s * t / run : 1; }
+  let tau = -1;
+  for (let t = tmin; t <= tmax; t++) if (d[t] < 0.15) { while (t + 1 <= tmax && d[t + 1] < d[t]) t++; tau = t; break; }
+  if (tau < 0) { let b = tmin; for (let t = tmin; t <= tmax; t++) if (d[t] < d[b]) b = t; tau = b; }
+  const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a - 2 * b + c, sh = den ? 0.5 * (a - c) / den : 0;
+  return { f: sr / (tau + clamp(sh, -1, 1)), clarity: clamp(1 - b, 0, 1) };
+}
+const semis = f => 12 * Math.log2(f / 440) + 69;
+
+const API = { R0, HEAR, catPos, threat, Y0, KS, yOfSemis, semisOfY, SCALE, ROOT, melody, degOf, midiOf, tune, SPEED, LEN, R, GW, SHADE, CORD, CAT_H, MOTH_X, MIC_EXTRA, clamp, hash, rng, dayKey, dayNumber, course, boxes, newRun, step, zoneAt, pct, metres, shareText, epitaph, crowd, detectPitch, semis, stdev };
+if (typeof module !== 'undefined') module.exports = API; else root.HM = API;
+})(this);
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id), H = window.HM;
+const today = H.dayKey(), dayNo = H.dayNumber(today);
+const KEY = 'hushmoth:v1';
+let store = { days: {}, ghosts: {}, mode: 'touch' };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.days) store = Object.assign(store, s); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+let mode = store.mode === 'mic' ? 'mic' : 'touch';
+const dateTxt = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+$('dayl').textContent = 'Night ' + dayNo + ' · ' + dateTxt;
+$('nightl').textContent = 'Night ' + dayNo;
+$('prog').innerHTML = Array.from({ length: 10 }, () => '<i></i>').join('');
+
+// ---------- state ----------
+const daily = H.course(today), dailyCrowd = H.crowd(daily), attract = H.course('attract');
+let crs = daily, crowd = dailyCrowd, run = null, phase = 'idle', practice = false, countT = 0, deadT = 0, attractX = 0;
+let hold = false, onsets = 0, heard = 0;
+const cv = $('cv'), g = cv.getContext('2d');
+let W = 0, Hh = 0, u = 1, dpr = 1;
+
+// ---------- layout ----------
+function fit() {
+  const wrap = $('stagewrap'), w = wrap.clientWidth, h = wrap.clientHeight;
+  const ch = Math.max(180, Math.min(h, w / 1.1));
+  $('stage').style.height = ch + 'px';
+  dpr = Math.min(2, window.devicePixelRatio || 1); W = w; Hh = ch;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(ch * dpr);
+  u = Hh / 1.08;
+}
+const fitObs = new ResizeObserver(fit); fitObs.observe($('stagewrap'));
+
+// ---------- audio ----------
+// ---------- lullaby: a small music box with an echo ----------
+let soundOn = store.sound !== false, actx = null, bus = null, drone = null;
+function ensureAudio() { // call inside a tap: iOS only unlocks audio there
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC();
+    bus = actx.createGain(); bus.gain.value = 0.5; const dl = actx.createDelay(1), fb = actx.createGain(), lp = actx.createBiquadFilter();
+    dl.delayTime.value = 0.34; fb.gain.value = 0.32; lp.type = 'lowpass'; lp.frequency.value = 2400;
+    bus.connect(actx.destination); bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(actx.destination); }
+  if (actx.state !== 'running') actx.resume();
+  return actx;
+}
+function chime(midi, when, vel) {
+  if (!actx) return; const f = 440 * 2 ** ((midi - 69) / 12), t = when || actx.currentTime;
+  for (const [mul, amp, dec] of [[1, 1, 2.2], [2, 0.25, 1.0], [5.4, 0.08, 0.25]]) { // tine partials, the top one inharmonic
+    const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f * mul;
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.22 * vel * amp, t + 0.006); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    o.connect(e); e.connect(bus); o.start(t); o.stop(t + dec + 0.05); }
+}
+// Hum mode feedback: a short glass tinkle two octaves above the note, far above any hummed pitch
+function tinkle(midi, ok, vel) {
+  if (!actx) return; const t = actx.currentTime, f = 440 * 2 ** ((midi + 24 - 69) / 12);
+  for (const [mul, amp, dec] of ok ? [[1, 1, 0.45], [2.76, 0.3, 0.15]] : [[1, 0.5, 0.12]]) {
+    const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f * mul;
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.12 * vel * amp, t + 0.004); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    o.connect(e); e.connect(actx.destination); o.start(t); o.stop(t + dec + 0.05); }
+  mic.freeze = performance.now() + 130;
+}
+// ---------- guide: the next gap's note, sounding between the lamps ----------
+let phones = store.phones === true, guide = null, guideFor = -1;
+const guideHz = deg => 440 * 2 ** (((mode === 'mic' ? rootSemi() : H.ROOT - 12) + H.SCALE[deg] - 69) / 12);
+const continuous = () => soundOn && (mode === 'touch' || phones);
+function guideOn() {
+  if (!actx || guide) return; const g0 = actx.createGain(); g0.gain.value = 0; g0.connect(mode === 'mic' ? actx.destination : bus);
+  const a = actx.createOscillator(), b = actx.createOscillator(), bg = actx.createGain(); a.type = 'sine'; b.type = 'triangle'; bg.gain.value = 0.35;
+  a.connect(g0); b.connect(bg); bg.connect(g0); a.start(); b.start(); guide = { g0, a, b };
+}
+function guideOff() { if (!guide) return; const d = guide; guide = null; const t = actx.currentTime; d.g0.gain.cancelScheduledValues(t); d.g0.gain.setTargetAtTime(0, t, 0.1); d.a.stop(t + 0.6); d.b.stop(t + 0.6); }
+function guideTick() { // pitch follows the next gate, loudness grows as you approach it
+  if (!guide || !run) return; const gt = run.crs.gates[run.next]; const t = actx.currentTime;
+  if (!gt) { guide.g0.gain.setTargetAtTime(0, t, 0.2); return; }
+  const f = guideHz(gt.deg); guide.a.frequency.setTargetAtTime(f, t, 0.06); guide.b.frequency.setTargetAtTime(f, t, 0.06);
+  const prox = 1 - H.clamp((gt.x - run.x) / 2.2, 0, 1), lvl = (0.025 + 0.06 * prox) * (gt.zone >= 0 ? 0.5 : 1) * (phase === 'run' || phase === 'count' ? 1 : 0);
+  guide.g0.gain.setTargetAtTime(lvl, t, 0.08);
+}
+// on a phone speaker the mic would hear a continuous guide, so it sings each note once, then you answer
+function call(deg, delay) {
+  if (!actx || !soundOn) return; const t = actx.currentTime + delay, f = guideHz(deg), dur = 0.42;
+  for (const [type, amp] of [['sine', 0.16], ['triangle', 0.05]]) { const o = actx.createOscillator(), e = actx.createGain(); o.type = type; o.frequency.value = f;
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(amp, t + 0.05); e.gain.setValueAtTime(amp, t + dur - 0.12); e.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(e); e.connect(actx.destination); o.start(t); o.stop(t + dur + 0.05); }
+  mic.freeze = Math.max(mic.freeze, performance.now() + (delay + dur + 0.15) * 1000);
+}
+// Hum mode on a speaker: night air and crickets, all above 3 kHz, where the mic's lowpass can't hear them
+let amb = null, chirpAt = 0;
+function ambOn() {
+  if (!actx || amb) return; const n = actx.sampleRate * 2, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+  // soft air: a band from 3.2 to 6 kHz (no hissy top), breathing slowly like a curtain in a draught
+  const h1 = actx.createBiquadFilter(), h2 = actx.createBiquadFilter(), l1 = actx.createBiquadFilter(), l2 = actx.createBiquadFilter();
+  h1.type = h2.type = 'highpass'; h1.frequency.value = h2.frequency.value = 3200; l1.type = l2.type = 'lowpass'; l1.frequency.value = l2.frequency.value = 6000;
+  const g0 = actx.createGain(), br = actx.createGain(), lfo = actx.createOscillator(), dep = actx.createGain();
+  g0.gain.value = 0; g0.gain.linearRampToValueAtTime(1, actx.currentTime + 3);
+  br.gain.value = 0.007; lfo.frequency.value = 0.11; dep.gain.value = 0.004; lfo.connect(dep); dep.connect(br.gain); lfo.start();
+  src.connect(h1); h1.connect(h2); h2.connect(l1); l1.connect(l2); l2.connect(br); br.connect(g0); g0.connect(actx.destination); src.start();
+  amb = { src, g0, lfo }; chirpAt = actx.currentTime + 2;
+}
+function ambTick() { // a distant cricket: rounded pulses, quiet, sparse, drifting left and right
+  if (!amb || actx.currentTime + 0.3 < chirpAt) return; const t = chirpAt, f = 3700 + Math.random() * 250, pan = actx.createStereoPanner ? actx.createStereoPanner() : null, vol = 0.006 + Math.random() * 0.006;
+  if (pan) { pan.pan.value = Math.random() * 1.4 - 0.7; pan.connect(actx.destination); }
+  const n = 2 + ((Math.random() * 2) | 0);
+  for (let k = 0; k < n; k++) { const o = actx.createOscillator(), e = actx.createGain(), s0 = t + k * 0.09; o.frequency.value = f;
+    e.gain.setValueAtTime(0, s0); e.gain.linearRampToValueAtTime(vol, s0 + 0.02); e.gain.linearRampToValueAtTime(0, s0 + 0.06);
+    o.connect(e); e.connect(pan || actx.destination); o.start(s0); o.stop(s0 + 0.08); }
+  chirpAt = t + 1.6 + Math.random() * 2.4;
+}
+function ambOff() { if (!amb) return; const a = amb; amb = null; const t = actx.currentTime; a.g0.gain.cancelScheduledValues(t); a.g0.gain.setTargetAtTime(0, t, 0.2); a.src.stop(t + 1); a.lfo.stop(t + 1); }
+function droneOn() { if (!actx || drone) return; const g0 = actx.createGain(); g0.gain.value = 0; g0.connect(bus);
+  const os = [48, 55, 60].map((m, i) => { const o = actx.createOscillator(); o.frequency.value = 440 * 2 ** ((m - 69) / 12); const gg = actx.createGain(); gg.gain.value = [0.06, 0.035, 0.02][i]; o.connect(gg); gg.connect(g0); o.start(); return o; });
+  g0.gain.linearRampToValueAtTime(1, actx.currentTime + 2); drone = { g0, os }; }
+function droneOff() { if (!drone) return; const d = drone; drone = null; const t = actx.currentTime; d.g0.gain.cancelScheduledValues(t); d.g0.gain.setValueAtTime(d.g0.gain.value, t); d.g0.gain.linearRampToValueAtTime(0, t + 1.2); d.os.forEach(o => o.stop(t + 1.3)); }
+let replayT = 0;
+function playTune(degs, oks) { if (!ensureAudio()) return; droneOff(); const t0 = actx.currentTime + 0.15; replayT = t0;
+  degs.forEach((d, i) => { chime(H.midiOf(d), t0 + i * 0.5 + Math.floor(i / 4) * 0.25, oks && !oks[i] ? 0.6 : 1); }); }
+
+const mic = { freeze: 0, ctx: null, an: null, buf: null, ok: false, floor: -70, limit: -40, center: 57, hum: -45, db: -100, voiced: false, semis: 0, lastV: 0, hist: [] };
+async function openMic() {
+  if (mic.ok) { if (mic.ctx.state !== 'running') await mic.ctx.resume(); return; }
+  mic.ctx = ensureAudio(); // created inside the tap, which iOS needs
+  if (!mic.ctx) throw new Error('noaudio');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  await mic.ctx.resume();
+  const src = mic.ctx.createMediaStreamSource(stream);
+  mic.an = mic.ctx.createAnalyser(); mic.an.fftSize = 2048;
+  // two lowpasses keep the game's own high tinkles (2 kHz and up) out of the pitch and volume readings
+  const f1 = mic.ctx.createBiquadFilter(), f2 = mic.ctx.createBiquadFilter(); f1.type = f2.type = 'lowpass'; f1.frequency.value = f2.frequency.value = 1100;
+  src.connect(f1); f1.connect(f2); f2.connect(mic.an);
+  mic.buf = new Float32Array(2048); mic.ok = true;
+}
+function readMic() {
+  if (!mic.ok || performance.now() < mic.freeze) return; // hold the last reading while a tinkle's attack rings
+  mic.an.getFloatTimeDomainData(mic.buf);
+  let s = 0; for (let i = 0; i < mic.buf.length; i++) s += mic.buf[i] * mic.buf[i];
+  mic.db = 10 * Math.log10(s / mic.buf.length + 1e-12);
+  const p = H.detectPitch(mic.buf, mic.ctx.sampleRate, 75, 900), now = performance.now();
+  if (p.clarity > 0.8 && mic.db > mic.floor + 6) {
+    mic.hist.push(H.semis(p.f)); if (mic.hist.length > 3) mic.hist.shift();
+    const m = [...mic.hist].sort((a, b) => a - b)[mic.hist.length >> 1];
+    // fold octave jumps back toward the current note
+    mic.semis = m; mic.lastV = now; mic.voiced = true;
+  } else if (now - mic.lastV > 110) { mic.voiced = false; mic.hist = []; }
+}
+// your comfortable note is the melody's E (4 semitones above its root), so the tune sits around your voice
+const rootSemi = () => mic.center - 4;
+const micTarget = () => H.clamp(H.yOfSemis(mic.semis - rootSemi()), 0.04, 0.97);
+const micLevel = () => Math.max(0, (mic.db - mic.floor) / (mic.limit - mic.floor));
+
+// ---------- calibration ----------
+let cal = null;
+function startCal() {
+  cal = { t: 0, ph: 'quiet', q: [], v: [], dbs: [] };
+  show('ov-calib'); $('calt').textContent = 'Stay silent for a moment…'; $('cals').textContent = 'Measuring how quiet your room is.';
+}
+function tickCal(dt) {
+  readMic(); cal.t += dt;
+  $('lvl').firstChild.style.width = H.clamp((mic.db + 90) / 70 * 100, 0, 100) + '%';
+  if (cal.ph === 'quiet') {
+    cal.q.push(mic.db);
+    if (cal.t > 1.3) { const q = [...cal.q].sort((a, b) => a - b); mic.floor = Math.max(-95, q[q.length >> 1]); cal.ph = 'hum'; cal.t = 0;
+      $('calt').textContent = 'Now hum a comfortable note, softly'; $('cals').textContent = 'Hold it for a second. Tonight\'s tune gets tuned around it.'; }
+  } else {
+    if (mic.voiced) { cal.v.push(mic.semis); cal.dbs.push(mic.db); $('cals').textContent = 'Got it… keep holding.'; }
+    if (cal.v.length > 45) {
+      const v = [...cal.v].sort((a, b) => a - b), d = [...cal.dbs].sort((a, b) => a - b);
+      mic.center = v[v.length >> 1]; mic.hum = d[d.length >> 1];
+      mic.limit = Math.max(mic.floor + 8, mic.hum - 2); // over a cat, stay a little softer than your normal hum
+      cal = null; const fn = this_then; fn(); return;
+    }
+    if (cal.t > 8) { $('calt').textContent = "I can't hear a hum yet"; $('cals').textContent = 'Hum a steady "mmm" closer to the microphone. Speech and whistles are harder to read.'; cal.t = 0; cal.v = []; cal.dbs = []; }
+  }
+}
+let this_then = null;
+
+// ---------- flow ----------
+function show(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id); }
+function setMode(m) {
+  mode = m; store.mode = m; save();
+  $('m-mic').setAttribute('aria-pressed', m === 'mic'); $('m-touch').setAttribute('aria-pressed', m === 'touch');
+  $('howto').textContent = m === 'mic'
+    ? 'Hum to fly. A higher note lifts the moth, a lower note drops it, and silence lets it sink. Over a sleeping cat, hum softer than usual. After each lamp a soft voice sings the next gap\'s note: hum it back and you fly straight into that gap. A glass tinkle tells you if the last note was in tune. With headphones on, the guide hums along the whole time instead.'
+    : 'Hold anywhere (or Space) to rise, let go to glide down. Every new tap is a wingbeat: flap too often over a sleeping cat and it wakes. A soft tone always plays the next gap\'s note, higher tone for a higher gap. Each lamp you pass rings a note, pitched by how high you flew; thread the middle of every gap and you play tonight\'s lullaby.';
+  $('model').textContent = m === 'mic' ? 'Hum' : 'Tap'; if ($('b-ph')) phUi();
+  $('meterl').textContent = m === 'mic' ? 'Your volume (as the cat hears it)' : 'Wingbeats (as the cat hears them)';
+}
+function stats() {
+  const ks = Object.keys(store.days).sort(), res = ks.map(k => store.days[k]).filter(d => d.pct != null);
+  let streak = 0; for (let d = new Date(); ; d.setDate(d.getDate() - 1)) { const r = store.days[H.dayKey(d)]; if (r && r.pct != null) streak++; else if (H.dayKey(d) !== today) break; if (streak > 999) break; }
+  const homes = res.filter(r => r.pct === 100).length, best = res.reduce((m, r) => Math.max(m, r.pct), 0);
+  const html = [['Nights flown', res.length], ['Made it home', homes], ['Best', best + '%'], ['Streak', streak]].map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('');
+  $('stats').innerHTML = html; $('stats2').innerHTML = html;
+}
+function home() {
+  const d = store.days[today];
+  $('b-daily').textContent = d ? "See tonight's result" : "Fly tonight's course";
+  stats(); crs = attract; crowd = { perGate: [] }; run = null; phase = 'idle'; show('ov-intro');
+}
+async function begin(isPractice) {
+  practice = isPractice; if (soundOn || mode === 'mic') ensureAudio();
+  if (!isPractice && store.days[today]) { showResult(store.days[today], false); return; }
+  crs = isPractice ? H.course('practice-' + Math.random().toString(36).slice(2, 8)) : daily;
+  crowd = isPractice ? { perGate: [] } : dailyCrowd;
+  if (mode === 'mic') {
+    try { await openMic(); }
+    catch (e) {
+      $('micnote').innerHTML = '<p class="note">The microphone is blocked here, so you\'re on Tap. Claude\'s page viewer always blocks it. To hum, open this game as a file in Safari or Chrome, or from any https address.</p>';
+      setMode('touch'); return;
+    }
+    this_then = () => go(); startCal(); return;
+  }
+  go();
+}
+function go() {
+  run = H.newRun(crs, mode); run.span = Math.max(6, mic.limit - mic.floor); heard = 0;
+  if (soundOn && (mode === 'touch' || phones)) droneOn(); else if (soundOn) ambOn(); // the low drone sits in your humming range, so on a speaker Hum mode gets crickets instead
+  if (continuous()) guideOn(); else if (mode === 'mic' && soundOn) call(crs.gates[0].deg, 0.2);
+  phase = 'count'; countT = 1.6; hold = false; onsets = 0; show('');
+  if (!practice) { store.days[today] = { pct: 0, cause: 'left', mode, sections: run.sections.slice(), done: false, started: true }; save(); }
+}
+function finish() {
+  guideOff(); ambOff();
+  droneOff();
+  const s = run, res = { pct: H.pct(s), cause: s.cause, mode: s.mode, sections: s.sections.slice(), done: s.done, epi: H.epitaph(s), practice, notes: s.notes.map(n => [n.deg, n.ok ? 1 : 0]), seed: s.crs.seed };
+  if (!s.done) { (store.ghosts[today] = store.ghosts[today] || []).push([+s.x.toFixed(3), +s.y.toFixed(3), practice ? 1 : 0]); store.ghosts[today] = store.ghosts[today].slice(-40); }
+  if (!practice) store.days[today] = res;
+  save(); showResult(res, practice);
+}
+function showResult(r, isPrac) {
+  $('big').textContent = r.done ? 'Home' : r.pct + '%';
+  $('epi').textContent = r.epi || (r.cause === 'left' ? 'You left mid-flight. That counts as a flight.' : '');
+  const ns = r.notes || [], tn = { ok: ns.filter(n => n[1]).length, n: ns.length };
+  $('tune').textContent = tn.n ? `♪ ${tn.ok} of ${tn.n} notes in tune` : 'No notes played. The first lamp is where the song starts.';
+  $('share').textContent = H.shareText({ day: dayNo, pct: r.pct, sections: r.sections, mode: r.mode, done: r.done, practice: isPrac, tune: tn });
+  $('b-mine').disabled = !tn.n; $('b-mine').onclick = () => playTune(ns.map(n => n[0]), ns.map(n => n[1]));
+  const full = H.course(r.seed || today); $('b-true').onclick = () => playTune(full.gates.map(g => g.deg));
+  const t = new Date(); t.setHours(24, 0, 0, 0); const mins = Math.max(1, Math.round((t - new Date()) / 60000));
+  $('next').textContent = isPrac ? "Practice runs don't count. Tonight's course is still the one that matters." : `Next night in ${Math.floor(mins / 60)} h ${mins % 60} min. Practice as much as you like until then.`;
+  $('b-copy').textContent = 'Copy result'; stats(); show('ov-over'); phase = 'over';
+}
+
+// ---------- input ----------
+const press = e => { if (phase !== 'run' && phase !== 'count') return; if (e) e.preventDefault(); if (!hold) { hold = true; if (phase === 'run') onsets++; } };
+const release = () => { hold = false; };
+$('stagewrap').addEventListener('pointerdown', press);
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'ArrowUp') && (phase === 'run' || phase === 'count')) { e.preventDefault(); if (!e.repeat) press(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') release(); });
+const phUi = () => { $('b-ph').setAttribute('aria-pressed', phones); $('b-ph').textContent = phones ? 'Headphones on' : 'Headphones'; $('b-ph').hidden = mode !== 'mic'; };
+$('b-ph').onclick = () => { phones = !phones; store.phones = phones; save(); phUi(); };
+const sndUi = () => { $('b-snd').setAttribute('aria-pressed', soundOn); $('b-snd').textContent = soundOn ? 'Lullaby on' : 'Lullaby off'; };
+$('b-snd').onclick = () => { soundOn = !soundOn; store.sound = soundOn; save(); sndUi(); if (soundOn) { ensureAudio(); chime(H.midiOf(5), 0, 0.8); } }; sndUi();
+$('m-mic').onclick = () => setMode('mic'); $('m-touch').onclick = () => setMode('touch');
+$('b-daily').onclick = () => begin(false); $('b-prac').onclick = () => begin(true); $('b-again').onclick = () => begin(true);
+$('b-home').onclick = home; $('b-calx').onclick = () => { cal = null; home(); };
+$('b-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('share').textContent); $('b-copy').textContent = 'Copied'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('share')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('b-copy').textContent = 'Selected, now copy'; }
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && phase === 'run') { phase = 'count'; countT = 1.6; } if (!document.hidden && mic.ctx) mic.ctx.resume(); });
+
+// ---------- drawing ----------
+const sx = wx => (wx - cam) * u, sy = wy => Hh - 0.08 * u - wy * u;
+let cam = 0, T = 0;
+const STARS = Array.from({ length: 14 }, (_, i) => [(i * 0.137) % 1, (i * 0.411) % 1]);
+function bg() {
+  const gr = g.createLinearGradient(0, 0, 0, Hh); gr.addColorStop(0, '#2d1740'); gr.addColorStop(1, '#1a0c24');
+  g.fillStyle = gr; g.fillRect(0, 0, W, Hh);
+  // wallpaper stripes (far layer)
+  g.fillStyle = 'rgba(201,184,255,.045)'; const sw = 0.22 * u, off = (cam * 0.35 * u) % (sw * 2);
+  for (let x = -off; x < W; x += sw * 2) g.fillRect(x, 0, sw, Hh);
+  // windows with the moon (mid layer)
+  const per = 6.5, pc = cam * 0.55;
+  for (let k = Math.floor(pc / per) - 1; k <= Math.floor((pc + W / u) / per) + 1; k++) {
+    const wx = (k * per + 1.5 - pc) * u, wy = 0.18 * u, ww = 0.75 * u, wh = 0.5 * u;
+    g.fillStyle = '#3a2350'; g.fillRect(wx - 0.04 * u, wy - 0.04 * u, ww + 0.08 * u, wh + 0.08 * u);
+    const sk = g.createLinearGradient(0, wy, 0, wy + wh); sk.addColorStop(0, '#1b2a5c'); sk.addColorStop(1, '#4a3474');
+    g.fillStyle = sk; g.fillRect(wx, wy, ww, wh);
+    g.fillStyle = 'rgba(255,255,255,.7)'; for (const [a, b] of STARS) g.fillRect(wx + a * ww, wy + b * wh * 0.8, 2, 2);
+    if (k % 2 === 0) { g.fillStyle = '#f6efd6'; g.beginPath(); g.arc(wx + ww * 0.7, wy + wh * 0.32, 0.07 * u, 0, 7); g.fill(); g.fillStyle = '#2a3a6e'; g.beginPath(); g.arc(wx + ww * 0.7 + 0.03 * u, wy + wh * 0.3, 0.06 * u, 0, 7); g.fill(); }
+    g.fillStyle = '#3a2350'; g.fillRect(wx + ww / 2 - 0.015 * u, wy, 0.03 * u, wh); g.fillRect(wx, wy + wh / 2 - 0.015 * u, ww, 0.03 * u);
+    // moonlight on the floor
+    g.fillStyle = 'rgba(201,184,255,.06)'; g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx + ww, wy + wh); g.lineTo(wx + ww + 0.5 * u, sy(0)); g.lineTo(wx + 0.3 * u, sy(0)); g.fill();
+  }
+  // floorboards
+  g.fillStyle = '#3b2230'; g.fillRect(0, sy(0), W, Hh - sy(0));
+  g.fillStyle = '#4a2c3b'; g.fillRect(0, sy(0), W, 3);
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; const bw = 0.5 * u;
+  for (let x = -((cam * u) % bw); x < W; x += bw) { g.beginPath(); g.moveTo(x, sy(0) + 3); g.lineTo(x - 0.06 * u, Hh); g.stroke(); }
+}
+function hushZones() { // the cat's hearing: a warm halo fading out to HEAR, a dashed ring where it hears everything
+  crs.hush.forEach(z => {
+    const gt = crs.gates[z.catGate]; if (!gt) return; const ex = run ? run.extra : (mode === 'mic' ? H.MIC_EXTRA : 0);
+    const cx = sx(gt.x + H.GW / 2), cy = sy(gt.c - (gt.gap + ex) / 2 + H.CAT_H * 0.5); if (cx < -H.HEAR * u || cx > W + H.HEAR * u) return;
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, H.HEAR * u); gr.addColorStop(0, 'rgba(255,217,160,.16)'); gr.addColorStop(H.R0 / H.HEAR, 'rgba(255,217,160,.10)'); gr.addColorStop(1, 'rgba(255,217,160,0)');
+    g.fillStyle = gr; g.fillRect(cx - H.HEAR * u, 0, 2 * H.HEAR * u, sy(0));
+    g.setLineDash([5, 7]); g.strokeStyle = 'rgba(255,217,160,.45)'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, H.R0 * u, Math.PI, 2 * Math.PI); g.stroke(); g.setLineDash([]);
+    g.fillStyle = 'rgba(255,217,160,.8)'; g.font = `600 ${Math.max(13, 0.045 * u)}px Fredoka, system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillText('shh, ' + z.cat + ' is asleep', cx, Math.max(0.06 * u, cy - H.HEAR * u * 0.75)); g.textAlign = 'start';
+  });
+}
+function cat(x, y, w, awake) {
+  const r = w * 0.38; g.save(); g.translate(x, y);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, 0, r * 1.15, r * 0.18, 0, 0, 7); g.fill();
+  g.fillStyle = '#8d82a6'; g.beginPath(); g.ellipse(0, -r * 0.45, r * 1.05, r * 0.55, 0, Math.PI, 0); g.lineTo(r * 1.05, 0); g.lineTo(-r * 1.05, 0); g.fill();
+  g.fillStyle = '#a79cc0'; g.beginPath(); g.ellipse(-r * 0.15, -r * 0.62, r * 0.6, r * 0.22, 0, Math.PI, 0); g.fill();
+  // tail
+  g.strokeStyle = '#8d82a6'; g.lineWidth = r * 0.22; g.lineCap = 'round'; g.beginPath(); g.arc(r * 0.3, -r * 0.05, r * 0.75, 0.2, 1.6); g.stroke();
+  // head
+  const hx = -r * 0.75, hy = -r * 0.42; g.fillStyle = '#9a8fb4'; g.beginPath(); g.arc(hx, hy, r * 0.42, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(hx - r * 0.38, hy - r * 0.1); g.lineTo(hx - r * 0.3, hy - r * 0.62); g.lineTo(hx - r * 0.05, hy - r * 0.32); g.fill();
+  g.beginPath(); g.moveTo(hx + r * 0.05, hy - r * 0.35); g.lineTo(hx + r * 0.3, hy - r * 0.62); g.lineTo(hx + r * 0.38, hy - r * 0.1); g.fill();
+  if (awake) { g.fillStyle = '#ffe36b'; for (const d of [-1, 1]) { g.beginPath(); g.arc(hx + d * r * 0.16, hy, r * 0.11, 0, 7); g.fill(); } g.fillStyle = '#1a0c24'; for (const d of [-1, 1]) g.fillRect(hx + d * r * 0.16 - 1, hy - r * 0.09, 2, r * 0.18); }
+  else { g.strokeStyle = '#3a2350'; g.lineWidth = 1.5; for (const d of [-1, 1]) { g.beginPath(); g.arc(hx + d * r * 0.16, hy - r * 0.02, r * 0.08, 0.2, Math.PI - 0.2); g.stroke(); } }
+  g.restore();
+  if (!awake) { g.fillStyle = 'rgba(243,236,255,.75)'; g.font = `600 ${Math.max(12, r * 0.5)}px Fredoka, system-ui, sans-serif`;
+    for (let i = 0; i < 3; i++) { const ph = (T * 0.5 + i / 3) % 1; g.globalAlpha = 1 - ph; g.fillText('z', x - r * 0.6 + ph * r * 0.8, y - r * 1.1 - ph * r * 1.6); } g.globalAlpha = 1; }
+}
+function gates() {
+  const ex = run ? run.extra : (mode === 'mic' ? H.MIC_EXTRA : 0);
+  crs.gates.forEach((gt, i) => {
+    const x0 = sx(gt.x), x1 = sx(gt.x + H.GW); if (x1 < -0.3 * u || x0 > W + 0.3 * u) return;
+    const lo = gt.c - (gt.gap + ex) / 2, hi = gt.c + (gt.gap + ex) / 2, cx = (x0 + x1) / 2, gw = x1 - x0;
+    // books, stacked and cut off at `lo`
+    let acc = 0;
+    for (const b of gt.books) { const h0 = acc; acc += b.h; if (h0 >= lo) break;
+      const yb = sy(Math.min(h0, lo)), yt = sy(Math.min(acc, lo)), bw = gw * b.w, bx = cx - bw / 2 + b.dx * gw * 0.5;
+      g.fillStyle = b.col; g.fillRect(bx, yt, bw, yb - yt);
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(bx, yt + (yb - yt) * 0.65, bw, (yb - yt) * 0.35);
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(bx + bw * 0.12, yt + (yb - yt) * 0.3, bw * 0.3, 2);
+      if (acc >= lo) break; }
+    if (gt.cat) cat(cx, sy(lo), gw * 1.1, run && run.dead && run.cause !== 'floor' && (run.cause === 'woke' || run.cause === 'cat') && run.zone === gt.zone);
+    // lamp: cord, shade, glow
+    const st = sy(hi + H.SHADE), sb = sy(hi);
+    g.strokeStyle = '#120819'; g.lineWidth = Math.max(2, H.CORD * u * 0.6); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, st); g.stroke();
+    const gl = g.createRadialGradient(cx, sb, 0, cx, sb, 0.35 * u); gl.addColorStop(0, 'rgba(255,217,160,.45)'); gl.addColorStop(1, 'rgba(255,217,160,0)');
+    g.fillStyle = gl; g.fillRect(cx - 0.35 * u, sb - 0.05 * u, 0.7 * u, 0.4 * u);
+    const tw = gw * 0.55, bwid = gw * 1.25 / 2 + 0.02 * u;
+    g.fillStyle = '#f0d4b4'; g.beginPath(); g.moveTo(cx - tw / 2, st); g.lineTo(cx + tw / 2, st); g.lineTo(cx + bwid, sb); g.lineTo(cx - bwid, sb); g.fill();
+    g.fillStyle = 'rgba(120,60,40,.25)'; g.beginPath(); g.moveTo(cx + tw * 0.1, st); g.lineTo(cx + tw / 2, st); g.lineTo(cx + bwid, sb); g.lineTo(cx + bwid * 0.3, sb); g.fill();
+    g.fillStyle = '#fff3d6'; g.beginPath(); g.ellipse(cx, sb, bwid * 0.9, 0.012 * u, 0, 0, 7); g.fill();
+    // the note this gap wants: a faint dot in its middle
+    const passed = run && run.next > i; if (!passed) { g.fillStyle = 'rgba(255,217,160,.28)'; g.beginPath(); g.arc(cx, sy(gt.c), Math.max(2.5, 0.009 * u), 0, 7); g.fill(); }
+    // simulated crowd tally
+    const n = crowd.perGate[i]; if (n) { g.fillStyle = 'rgba(201,184,255,.55)'; g.font = `${Math.max(12, 0.04 * u)}px "Atkinson Hyperlegible", system-ui, sans-serif`; g.fillText('× ' + n, x0 - 0.02 * u, sy(0) + 0.06 * u); }
+  });
+}
+function moth(x, y, vy, flap, alpha, ghost, rot) {
+  const s = 0.065 * u; g.save(); g.translate(x, y); g.rotate(rot != null ? rot : H.clamp(-vy * 0.9, -0.5, 0.5)); g.globalAlpha = alpha;
+  if (!ghost) { const gl = g.createRadialGradient(0, 0, 0, 0, 0, s * 2.4); gl.addColorStop(0, 'rgba(201,184,255,.35)'); gl.addColorStop(1, 'rgba(201,184,255,0)'); g.fillStyle = gl; g.fillRect(-s * 2.4, -s * 2.4, s * 4.8, s * 4.8); }
+  const a = Math.sin(flap) * 0.55 + 0.15;
+  const wing = (sxv, col, rx, ry, ang) => { g.save(); g.scale(1, sxv); g.rotate(ang); g.fillStyle = col; g.beginPath(); g.ellipse(-s * 0.15, -ry, rx, ry, -0.35, 0, 7); g.fill(); g.restore(); };
+  if (ghost) { g.strokeStyle = '#c9b8ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(-s * 0.2, -s * 0.45, s * 0.75, s * 0.45, -0.35, 0, 7); g.stroke(); g.beginPath(); g.moveTo(-s * 0.4, -s * 0.2); g.lineTo(s * 0.4, s * 0.2); g.moveTo(s * 0.4, -s * 0.2); g.lineTo(-s * 0.4, s * 0.2); g.stroke(); g.restore(); return; }
+  wing(1, '#cdb78f', s * 0.55, s * 0.3, a * 0.6 + 0.9); // hind wing
+  wing(Math.cos(a), '#f3e6c4', s * 0.85, s * 0.5, -0.1);
+  g.save(); g.scale(1, Math.cos(a)); g.fillStyle = '#c9a77a'; g.beginPath(); g.ellipse(-s * 0.55, -s * 0.62, s * 0.22, s * 0.12, -0.35, 0, 7); g.fill(); g.restore();
+    g.fillStyle = '#7a5a44'; g.beginPath(); g.ellipse(0, 0, s * 0.55, s * 0.17, 0, 0, 7); g.fill();
+  g.fillStyle = '#5e4334'; g.beginPath(); g.arc(s * 0.55, -s * 0.02, s * 0.13, 0, 7); g.fill();
+  g.strokeStyle = '#5e4334'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(s * 0.6, -s * 0.1); g.quadraticCurveTo(s * 0.8, -s * 0.5, s * 1.05, -s * 0.45); g.moveTo(s * 0.62, -s * 0.08); g.quadraticCurveTo(s * 0.95, -s * 0.3, s * 1.1, -s * 0.2); g.stroke();
+  g.restore();
+}
+let flap = 0;
+function draw() {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const mx = run ? run.x : attractX, my = run ? run.y : 0.55 + Math.sin(T * 1.3) * 0.05;
+  cam = mx - (W * 0.3) / u;
+  bg(); hushZones(); gates();
+  if (crs === daily) for (const [gx, gy] of (store.ghosts[today] || [])) { const X = sx(gx); if (X > -50 && X < W + 50) moth(X, sy(gy), 0, 0, 0.45, true); }
+  // notes you played: lilac when in tune, warm ring when not
+  if (run) for (const n of run.notes) { const X = sx(n.x), age = run.t - n.t; if (X < -40 || X > W + 40) continue; const rr = (0.02 + Math.min(age, 1.5) * 0.03) * u;
+    g.globalAlpha = Math.max(0.15, 0.9 - age * 0.35); g.lineWidth = 2;
+    if (n.ok) { g.fillStyle = '#c9b8ff'; g.beginPath(); g.arc(X, sy(n.y), Math.max(3, 0.012 * u), 0, 7); g.fill(); g.strokeStyle = '#c9b8ff'; } else g.strokeStyle = '#ffd9a0';
+    g.beginPath(); g.arc(X, sy(n.y), rr, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  // where your voice is pointing
+  if (mode === 'mic' && run && mic.voiced && phase !== 'over') { const ty = sy(micTarget()); g.strokeStyle = 'rgba(255,217,160,.7)'; g.setLineDash([4, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(sx(mx) + 0.08 * u, ty); g.lineTo(W, ty); g.stroke(); g.setLineDash([]); }
+  const dying = run && run.dead;
+  moth(sx(mx), sy(my), run ? run.vy : 0.1, flap, 1, false, dying ? deadT * 6 : null);
+  if (phase === 'count') { g.fillStyle = '#f3ecff'; g.font = `600 ${0.22 * u}px Fredoka, system-ui, sans-serif`; g.textAlign = 'center'; g.fillText(Math.ceil(countT / 0.55), W / 2, Hh * 0.45); g.font = `600 ${Math.max(15, 0.05 * u)}px Fredoka, system-ui, sans-serif`; g.fillText(mode === 'mic' ? 'start humming' : 'hold to rise, let go to sink', W / 2, Hh * 0.45 + 0.1 * u); g.textAlign = 'start'; }
+  if (dying && run.cause === 'woke' || dying && run.cause === 'cat') { g.fillStyle = `rgba(255,106,85,${Math.max(0, 0.35 - deadT * 0.3)})`; g.fillRect(0, 0, W, Hh); }
+}
+function hud() {
+  const s = run, p = s ? s.x / s.crs.len : 0, cur = Math.min(9, Math.floor(p * 10));
+  [...$('prog').children].forEach((el, i) => { const v = s ? s.sections[i] : 0; el.className = v === 2 ? 'bad' : v === 1 ? 'ok' : (s && i === cur ? 'now' : ''); if (i === cur) el.style.setProperty('--p', ((p * 10 - cur) * 100).toFixed(0) + '%'); });
+  $('pctl').textContent = (s ? H.pct(s) : 0) + '%';
+  const inZ = s && s.catDist <= H.HEAR, nv = s ? (inZ ? s.threat : s.noise) : 0, m = $('meter');
+  m.firstChild.style.width = H.clamp(nv / 1.5 * 100, 0, 100) + '%';
+  m.className = nv > 1 ? 'over' : inZ ? 'hush' : '';
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(1 / 30, (now - last) / 1000); last = now; T += dt;
+  if (cal) tickCal(dt);
+  if (phase === 'idle' || phase === 'over') attractX += 0.12 * dt;
+  if (mode === 'mic' && (phase === 'count' || phase === 'run')) readMic();
+  if (phase === 'count') { countT -= dt; if (countT <= 0) { phase = 'run'; onsets = 0; } }
+  else if (phase === 'run') {
+    const n = 2; for (let k = 0; k < n; k++) {
+      const inp = mode === 'mic' ? { voiced: mic.voiced, target: micTarget(), level: micLevel(), semis: mic.semis } : { hold, onsets: k === 0 ? onsets : 0 };
+      H.step(run, inp, dt / n);
+    }
+    onsets = 0;
+    while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { tinkle(H.midiOf(n.deg), n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.2); } }
+    guideTick(); ambTick();
+    if (run.dead || run.done) { phase = 'dead'; deadT = 0; guideOff(); if (run.dead) ambOff(); if (soundOn && mode === 'touch' && run.dead) { droneOff(); chime(H.midiOf(0) - 13, 0, 0.7); } }
+  } else if (phase === 'dead') { deadT += dt; if (run.dead) run.y = Math.max(0.03, run.y - dt * 0.6); if (deadT > (run.done ? 0.4 : 1.0)) finish(); }
+  const flapping = phase === 'idle' || phase === 'over' || (mode === 'mic' ? mic.voiced : hold) || phase === 'count';
+  flap += dt * (flapping ? 22 : 5);
+  if (W) { draw(); hud(); }
+  requestAnimationFrame(frame);
+}
+setMode(mode); fit(); home(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
