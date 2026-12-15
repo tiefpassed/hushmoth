@@ -64,7 +64,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 11</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 12</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -164,15 +164,18 @@ function course(seed) {
     const deg = mel[i], c = yOfSemis(SCALE[deg]);
     const books = []; for (let h = 0; h < 1;) { const bh = 0.035 + r() * 0.03; books.push({ h: bh, w: 0.6 + r() * 0.4, col: BOOKS[(r() * BOOKS.length) | 0], dx: (r() - .5) * 0.2 }); h += bh; }
     gates.push({ x, c, gap, deg, zone: z ? hush.indexOf(z) : -1, books, cat: false });
-    x += (i % 4 === 3 ? 1.85 : 1.45) - 0.45 * p + r() * 0.2; // a breath after every phrase
+    x += (i % 4 === 3 ? 2.7 - 0.3 * p : 1.45 - 0.45 * p) + r() * 0.2; // a long breath gap after every 4-note phrase
   }
   const last = gates[gates.length - 1]; last.deg = 0; last.c = yOfSemis(0); // the song ends on its root
+  // breath gaps: lamp-free stretches where silence glides level instead of sinking
+  const breath = [{ x0: 0, x1: gates[0].x - 0.35 }];
+  gates.forEach((g, i) => { if (i % 4 === 3 && gates[i + 1]) breath.push({ x0: g.x + GW + 0.12, x1: gates[i + 1].x - 0.35 }); });
   // one cat per hush zone, asleep on the book stack nearest the zone's middle
   hush.forEach((z, i) => { const zs = gates.filter(g => g.zone === i); if (!zs.length) return; const mid = (z.x0 + z.x1) / 2; zs.sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid)); const g = zs[0]; g.cat = true; z.catGate = gates.indexOf(g);
     // the cat hears you only within 2/3 of the old zone, centred on where it sleeps
     const cx = g.x + GW / 2; z.x0 = cx - HEAR; z.x1 = cx + HEAR; });
   gates.forEach(g => { const zi = hush.findIndex(h => g.x + GW > h.x0 && g.x < h.x1); g.zone = zi; });
-  return { seed, gates, hush, len: LEN };
+  return { seed, gates, hush, breath, len: LEN };
 }
 // collision boxes for a gate (gap widened by `extra` in mic mode)
 function boxes(g, extra) {
@@ -196,18 +199,22 @@ function threat(s) { // loudness of you as heard by the nearest sleeping cat, 1 
   return { t: Math.max(0, best), z: zi, d: dist };
 }
 function newRun(crs, mode) { return { crs, mode, x: 0, y: 0.6, vy: 0.15, t: 0, noise: 0, loud: 0, dead: false, cause: '', done: false, peakNoise: 0, quietFor: 0, wob: [], sections: new Array(10).fill(0), notes: [], next: 0, extra: mode === 'mic' ? MIC_EXTRA : 0 }; }
+function breathAt(crs, x) { return (crs.breath || []).some(b => x >= b.x0 && x <= b.x1); }
 function zoneAt(crs, x) { return crs.hush.findIndex(h => x >= h.x0 && x <= h.x1); }
 // input: touch {hold, onsets}; mic {voiced, target (0..1), level (noise fraction, 1 = limit)}
 function step(s, inp, dt) {
   if (s.dead || s.done) return s;
   s.t += dt; s.x += SPEED * dt;
   if (s.mode === 'touch') {
-    s.vy += (inp.hold ? (s.vy < 0 ? 2.4 : 1.0) : (s.vy > 0 ? -1.8 : -0.7)) * dt; s.vy = clamp(s.vy, -0.45, 0.45); // brake hard on reversal, glide otherwise
+    const br = breathAt(s.crs, s.x); s.breath = br;
+    if (!inp.hold && br) s.vy += (0 - s.vy) * Math.min(1, dt * 4); else s.vy += (inp.hold ? (s.vy < 0 ? 2.4 : 1.0) : (s.vy > 0 ? -1.8 : -0.7)) * dt; s.vy = clamp(s.vy, -0.45, 0.45); // brake hard on reversal, glide otherwise
     s.noise = Math.max(0, s.noise - 0.6 * dt) + 0.33 * (inp.onsets || 0);
     s.quietFor = inp.hold ? 0 : s.quietFor + dt;
   } else {
     if (inp.voiced) { const want = clamp((inp.target - s.y) * 7, -1, 1); s.vy += (want - s.vy) * Math.min(1, dt * 20); s.quietFor = 0; s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); }
+    else if (breathAt(s.crs, s.x)) { s.vy += (0 - s.vy) * Math.min(1, dt * 4); s.quietFor = 0; } // breathe: glide level
     else { s.vy = Math.max(-0.42, s.vy - 0.9 * dt); s.quietFor += dt; }
+    s.breath = breathAt(s.crs, s.x);
     s.noise += ((inp.level || 0) - s.noise) * Math.min(1, dt * 12);
   }
   s.y += s.vy * dt;
@@ -301,7 +308,7 @@ function voiceStep(v, p, lvl, now, center) {
   return v;
 }
 
-const API = { voicer, voiceStep, R0, HEAR, catPos, threat, Y0, KS, yOfSemis, semisOfY, SCALE, ROOT, melody, degOf, midiOf, tune, SPEED, LEN, R, GW, SHADE, CORD, CAT_H, MOTH_X, MIC_EXTRA, clamp, hash, rng, dayKey, dayNumber, course, boxes, newRun, step, zoneAt, pct, metres, shareText, epitaph, crowd, detectPitch, semis, stdev };
+const API = { breathAt, voicer, voiceStep, R0, HEAR, catPos, threat, Y0, KS, yOfSemis, semisOfY, SCALE, ROOT, melody, degOf, midiOf, tune, SPEED, LEN, R, GW, SHADE, CORD, CAT_H, MOTH_X, MIC_EXTRA, clamp, hash, rng, dayKey, dayNumber, course, boxes, newRun, step, zoneAt, pct, metres, shareText, epitaph, crowd, detectPitch, semis, stdev };
 if (typeof module !== 'undefined') module.exports = API; else root.HM = API;
 })(this);
 
@@ -486,8 +493,8 @@ function setMode(m) {
   mode = m; store.mode = m; save();
   $('m-mic').setAttribute('aria-pressed', m === 'mic'); $('m-touch').setAttribute('aria-pressed', m === 'touch');
   $('howto').textContent = m === 'mic'
-    ? 'Hum to fly. A higher note lifts the moth, a lower note drops it, and silence lets it sink. Over a sleeping cat, hum softer than usual. After each lamp a soft voice sings the next gap\'s note: hum it back and you fly straight into that gap. A glass tinkle tells you if the last note was in tune. With headphones on, the guide hums along the whole time instead.'
-    : 'Hold anywhere (or Space) to rise, let go to glide down. Every new tap is a wingbeat: flap too often over a sleeping cat and it wakes. A soft tone always plays the next gap\'s note, higher tone for a higher gap. Each lamp you pass rings a note, pitched by how high you flew; thread the middle of every gap and you play tonight\'s lullaby.';
+    ? 'Hum to fly. A higher note lifts the moth, a lower note drops it, and silence lets it sink, except in the breathe gaps after each phrase, where it glides while you rest. Over a sleeping cat, hum softer than usual. After each lamp a soft voice sings the next gap\'s note: hum it back and you fly straight into that gap. A glass tinkle tells you if the last note was in tune. With headphones on, the guide hums along the whole time instead.'
+    : 'Hold anywhere (or Space) to rise, let go to glide down; in the breathe gaps it glides level. Every new tap is a wingbeat: flap too often over a sleeping cat and it wakes. A soft tone always plays the next gap\'s note, higher tone for a higher gap. Each lamp you pass rings a note, pitched by how high you flew; thread the middle of every gap and you play tonight\'s lullaby.';
   $('model').textContent = m === 'mic' ? 'Hum' : 'Tap'; if ($('b-ph')) phUi();
   $('meterl').textContent = m === 'mic' ? 'Your volume (as the cat hears it)' : 'Wingbeats (as the cat hears them)';
 }
@@ -595,6 +602,15 @@ function bg() {
   g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; const bw = 0.5 * u;
   for (let x = -((cam * u) % bw); x < W; x += bw) { g.beginPath(); g.moveTo(x, sy(0) + 3); g.lineTo(x - 0.06 * u, Hh); g.stroke(); }
 }
+function breathZones() { // lamp-free gaps after each phrase: a soft moonlit band and the word "breathe"
+  (crs.breath || []).forEach((b, i) => {
+    if (i === 0) return; const a = sx(b.x0), e = sx(b.x1); if (e < 0 || a > W) return;
+    const gr = g.createLinearGradient(a, 0, e, 0); gr.addColorStop(0, 'rgba(201,184,255,0)'); gr.addColorStop(0.5, 'rgba(201,184,255,.10)'); gr.addColorStop(1, 'rgba(201,184,255,0)');
+    g.fillStyle = gr; g.fillRect(a, 0, e - a, sy(0));
+    g.fillStyle = 'rgba(201,184,255,.75)'; g.font = `600 ${Math.max(14, 0.05 * u)}px Fredoka, system-ui, sans-serif`; g.textAlign = 'center';
+    g.fillText('breathe', (a + e) / 2, 0.1 * u); g.textAlign = 'start';
+  });
+}
 function hushZones() { // the cat's hearing: a warm halo fading out to HEAR, a dashed ring where it hears everything
   crs.hush.forEach(z => {
     const gt = crs.gates[z.catGate]; if (!gt) return; const ex = run ? run.extra : (mode === 'mic' ? H.MIC_EXTRA : 0);
@@ -671,7 +687,7 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const mx = run ? run.x : attractX, my = run ? run.y : 0.55 + Math.sin(T * 1.3) * 0.05;
   cam = mx - (W * 0.25) / u;
-  bg(); hushZones(); gates();
+  bg(); breathZones(); hushZones(); gates();
   if (crs === daily) for (const [gx, gy] of (store.ghosts[today] || [])) { const X = sx(gx); if (X > -50 && X < W + 50) moth(X, sy(gy), 0, 0, 0.45, true); }
   // notes you played: lilac when in tune, warm ring when not
   if (run) for (const n of run.notes) { const X = sx(n.x), age = run.t - n.t; if (X < -40 || X > W + 40) continue; const rr = (0.02 + Math.min(age, 1.5) * 0.03) * u;
@@ -689,7 +705,7 @@ function hud() {
   const s = run, p = s ? s.x / s.crs.len : 0, cur = Math.min(9, Math.floor(p * 10));
   [...$('prog').children].forEach((el, i) => { const v = s ? s.sections[i] : 0; el.className = v === 2 ? 'bad' : v === 1 ? 'ok' : (s && i === cur ? 'now' : ''); if (i === cur) el.style.setProperty('--p', ((p * 10 - cur) * 100).toFixed(0) + '%'); });
   $('pctl').textContent = (s ? H.pct(s) : 0) + '%';
-  if (mode === 'mic') $('model').textContent = !s ? 'Hum' : performance.now() < mic.freeze ? 'Hum · listening to the guide' : mic.voiced ? 'Hum · hearing you' : 'Hum · not hearing you';
+  if (mode === 'mic') $('model').textContent = !s ? 'Hum' : performance.now() < mic.freeze ? 'Hum · listening to the guide' : mic.voiced ? 'Hum · hearing you' : s.breath ? 'Hum · breathe, the moth glides' : 'Hum · not hearing you';
   const inZ = s && s.catDist <= H.HEAR, nv = s ? (inZ ? s.threat : s.noise) : 0, m = $('meter');
   m.firstChild.style.width = H.clamp(nv / 1.5 * 100, 0, 100) + '%';
   m.className = nv > 1 ? 'over' : inZ ? 'hush' : '';
