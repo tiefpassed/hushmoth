@@ -63,7 +63,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 7</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 8</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -277,8 +277,21 @@ function detectPitch(buf, sr, fmin, fmax) {
   return { f: sr / (tau + clamp(sh, -1, 1)), clarity: clamp(1 - b, 0, 1) };
 }
 const semis = f => 12 * Math.log2(f / 440) + 69;
+// Voicing tracker with hysteresis: easy to stay "on" once humming, a bit stricter to switch on,
+// octave slips folded back, short dropouts bridged. p = detectPitch result, lvl = dB above room floor.
+function voicer() { return { on: false, lastV: -1e9, hist: [], semis: 0 }; }
+function voiceStep(v, p, lvl, now) {
+  const good = v.on ? (p.clarity > 0.45 && lvl > 2) : (p.clarity > 0.65 && lvl > 4);
+  if (good) {
+    let st = semis(p.f);
+    if (v.on) { if (Math.abs(st - v.semis - 12) < 2.5) st -= 12; else if (Math.abs(v.semis - st - 12) < 2.5) st += 12; }
+    v.hist.push(st); if (v.hist.length > 3) v.hist.shift();
+    v.semis = [...v.hist].sort((a, b) => a - b)[v.hist.length >> 1]; v.lastV = now; v.on = true;
+  } else if (now - v.lastV > 180) { v.on = false; v.hist = []; }
+  return v;
+}
 
-const API = { R0, HEAR, catPos, threat, Y0, KS, yOfSemis, semisOfY, SCALE, ROOT, melody, degOf, midiOf, tune, SPEED, LEN, R, GW, SHADE, CORD, CAT_H, MOTH_X, MIC_EXTRA, clamp, hash, rng, dayKey, dayNumber, course, boxes, newRun, step, zoneAt, pct, metres, shareText, epitaph, crowd, detectPitch, semis, stdev };
+const API = { voicer, voiceStep, R0, HEAR, catPos, threat, Y0, KS, yOfSemis, semisOfY, SCALE, ROOT, melody, degOf, midiOf, tune, SPEED, LEN, R, GW, SHADE, CORD, CAT_H, MOTH_X, MIC_EXTRA, clamp, hash, rng, dayKey, dayNumber, course, boxes, newRun, step, zoneAt, pct, metres, shareText, epitaph, crowd, detectPitch, semis, stdev };
 if (typeof module !== 'undefined') module.exports = API; else root.HM = API;
 })(this);
 
@@ -400,7 +413,7 @@ let replayT = 0;
 function playTune(degs, oks) { if (!ensureAudio()) return; droneOff(); const t0 = actx.currentTime + 0.15; replayT = t0;
   degs.forEach((d, i) => { chime(H.midiOf(d), t0 + i * 0.5 + Math.floor(i / 4) * 0.25, oks && !oks[i] ? 0.6 : 1); }); }
 
-const mic = { freeze: 0, ctx: null, an: null, buf: null, ok: false, floor: -70, limit: -40, center: 57, hum: -45, db: -100, voiced: false, semis: 0, lastV: 0, hist: [] };
+const mic = { v: H.voicer(), freeze: 0, ctx: null, an: null, buf: null, ok: false, floor: -70, limit: -40, center: 57, hum: -45, db: -100, voiced: false, semis: 0, lastV: 0, hist: [] };
 async function openMic() {
   if (mic.ok) { if (mic.ctx.state !== 'running') await mic.ctx.resume(); return; }
   mic.ctx = ensureAudio(); // created inside the tap, which iOS needs
@@ -420,13 +433,9 @@ function readMic() {
   mic.an.getFloatTimeDomainData(mic.buf);
   let s = 0; for (let i = 0; i < mic.buf.length; i++) s += mic.buf[i] * mic.buf[i];
   mic.db = 10 * Math.log10(s / mic.buf.length + 1e-12);
-  const p = H.detectPitch(mic.buf, mic.ctx.sampleRate, 75, 900), now = performance.now();
-  if (p.clarity > 0.8 && mic.db > mic.floor + 6) {
-    mic.hist.push(H.semis(p.f)); if (mic.hist.length > 3) mic.hist.shift();
-    const m = [...mic.hist].sort((a, b) => a - b)[mic.hist.length >> 1];
-    // fold octave jumps back toward the current note
-    mic.semis = m; mic.lastV = now; mic.voiced = true;
-  } else if (now - mic.lastV > 110) { mic.voiced = false; mic.hist = []; }
+  const p = H.detectPitch(mic.buf, mic.ctx.sampleRate, 75, 900);
+  H.voiceStep(mic.v, p, mic.db - mic.floor, performance.now()); // hysteresis: breathy hums stay recognised
+  mic.voiced = mic.v.on; mic.semis = mic.v.semis;
 }
 // your comfortable note is the melody's E (4 semitones above its root), so the tune sits around your voice
 const rootSemi = () => mic.center - 4;
@@ -668,6 +677,7 @@ function hud() {
   const s = run, p = s ? s.x / s.crs.len : 0, cur = Math.min(9, Math.floor(p * 10));
   [...$('prog').children].forEach((el, i) => { const v = s ? s.sections[i] : 0; el.className = v === 2 ? 'bad' : v === 1 ? 'ok' : (s && i === cur ? 'now' : ''); if (i === cur) el.style.setProperty('--p', ((p * 10 - cur) * 100).toFixed(0) + '%'); });
   $('pctl').textContent = (s ? H.pct(s) : 0) + '%';
+  if (mode === 'mic') $('model').textContent = !s ? 'Hum' : performance.now() < mic.freeze ? 'Hum · listening to the guide' : mic.voiced ? 'Hum · hearing you' : 'Hum · not hearing you';
   const inZ = s && s.catDist <= H.HEAR, nv = s ? (inZ ? s.threat : s.noise) : 0, m = $('meter');
   m.firstChild.style.width = H.clamp(nv / 1.5 * 100, 0, 100) + '%';
   m.className = nv > 1 ? 'over' : inZ ? 'hush' : '';
