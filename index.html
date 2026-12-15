@@ -201,11 +201,11 @@ function step(s, inp, dt) {
   if (s.dead || s.done) return s;
   s.t += dt; s.x += SPEED * dt;
   if (s.mode === 'touch') {
-    s.vy += (inp.hold ? 1.0 : -0.7) * dt; s.vy = clamp(s.vy, -0.45, 0.45);
+    s.vy += (inp.hold ? (s.vy < 0 ? 2.4 : 1.0) : (s.vy > 0 ? -1.8 : -0.7)) * dt; s.vy = clamp(s.vy, -0.45, 0.45); // brake hard on reversal, glide otherwise
     s.noise = Math.max(0, s.noise - 0.6 * dt) + 0.33 * (inp.onsets || 0);
     s.quietFor = inp.hold ? 0 : s.quietFor + dt;
   } else {
-    if (inp.voiced) { const want = clamp((inp.target - s.y) * 3.2, -0.6, 0.6); s.vy += (want - s.vy) * Math.min(1, dt * 10); s.quietFor = 0; s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); }
+    if (inp.voiced) { const want = clamp((inp.target - s.y) * 7, -1, 1); s.vy += (want - s.vy) * Math.min(1, dt * 20); s.quietFor = 0; s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); }
     else { s.vy = Math.max(-0.42, s.vy - 0.9 * dt); s.quietFor += dt; }
     s.noise += ((inp.level || 0) - s.noise) * Math.min(1, dt * 12);
   }
@@ -267,8 +267,9 @@ function crowd(crs) {
 function detectPitch(buf, sr, fmin, fmax) {
   fmin = fmin || 75; fmax = fmax || 900;
   const W = Math.min(1024, buf.length >> 1), tmin = Math.floor(sr / fmax), tmax = Math.min(Math.ceil(sr / fmin), buf.length - W - 1);
+  const o = buf.length - W - tmax - 2; // analyse the newest samples, not the oldest
   const d = new Float32Array(tmax + 2); let run = 0; d[0] = 1;
-  for (let t = 1; t <= tmax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = buf[i] - buf[i + t]; s += v * v; } run += s; d[t] = run ? s * t / run : 1; }
+  for (let t = 1; t <= tmax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = buf[o + i] - buf[o + i + t]; s += v * v; } run += s; d[t] = run ? s * t / run : 1; }
   let tau = -1;
   for (let t = tmin; t <= tmax; t++) if (d[t] < 0.15) { while (t + 1 <= tmax && d[t + 1] < d[t]) t++; tau = t; break; }
   if (tau < 0) { let b = tmin; for (let t = tmin; t <= tmax; t++) if (d[t] < d[b]) b = t; tau = b; }
@@ -360,11 +361,11 @@ function guideTick() { // pitch follows the next gate, loudness grows as you app
 }
 // on a phone speaker the mic would hear a continuous guide, so it sings each note once, then you answer
 function call(deg, delay) {
-  if (!actx || !soundOn) return; const t = actx.currentTime + delay, f = guideHz(deg), dur = 0.42;
+  if (!actx || !soundOn) return; const t = actx.currentTime + delay, f = guideHz(deg), dur = 0.3;
   for (const [type, amp] of [['sine', 0.16], ['triangle', 0.05]]) { const o = actx.createOscillator(), e = actx.createGain(); o.type = type; o.frequency.value = f;
     e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(amp, t + 0.05); e.gain.setValueAtTime(amp, t + dur - 0.12); e.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(e); e.connect(actx.destination); o.start(t); o.stop(t + dur + 0.05); }
-  mic.freeze = Math.max(mic.freeze, performance.now() + (delay + dur + 0.15) * 1000);
+  mic.freeze = Math.max(mic.freeze, performance.now() + (delay + dur + 0.05) * 1000);
 }
 // Hum mode on a speaker: night air and crickets, all above 3 kHz, where the mic's lowpass can't hear them
 let amb = null, chirpAt = 0;
@@ -499,7 +500,7 @@ async function begin(isPractice) {
 function go() {
   run = H.newRun(crs, mode); run.span = Math.max(6, mic.limit - mic.floor); heard = 0;
   if (soundOn && (mode === 'touch' || phones)) droneOn(); else if (soundOn) ambOn(); // the low drone sits in your humming range, so on a speaker Hum mode gets crickets instead
-  if (continuous()) guideOn(); else if (mode === 'mic' && soundOn) call(crs.gates[0].deg, 0.2);
+  if (continuous()) guideOn(); else if (mode === 'mic' && soundOn) call(crs.gates[0].deg, 0.12);
   phase = 'count'; countT = 1.6; hold = false; onsets = 0; show('');
   if (!practice) { store.days[today] = { pct: 0, cause: 'left', mode, sections: run.sections.slice(), done: false, started: true }; save(); }
 }
@@ -686,7 +687,7 @@ function frame(now) {
       H.step(run, inp, dt / n);
     }
     onsets = 0;
-    while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { tinkle(H.midiOf(n.deg), n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.2); } }
+    while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { tinkle(H.midiOf(n.deg), n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.22); /* sing once the moth has cleared this lamp */ } }
     guideTick(); ambTick();
     if (run.dead || run.done) { phase = 'dead'; deadT = 0; guideOff(); if (run.dead) ambOff(); if (soundOn && mode === 'touch' && run.dead) { droneOff(); chime(H.midiOf(0) - 13, 0, 0.7); } }
   } else if (phase === 'dead') { deadT += dt; if (run.dead) run.y = Math.max(0.03, run.y - dt * 0.6); if (deadT > (run.done ? 0.4 : 1.0)) finish(); }
