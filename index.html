@@ -64,7 +64,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 13</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 14</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -368,12 +368,12 @@ function chime(midi, when, vel) {
 // scale note, a gentle third. The mic holds its last reading for 280 ms while the note is loudest.
 function softNote(deg, ok, vel) {
   if (!actx) return; const t = actx.currentTime, base = rootSemi() + 24;
-  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.Q.value = 0.5; lp.connect(bus);
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.Q.value = 0.5; lp.connect(actx.destination); // no echo: keep the tail out of the guide's way
   const ms = ok ? [H.SCALE[deg], H.SCALE[Math.min(deg + 2, H.SCALE.length - 1)]] : [H.SCALE[deg]];
   ms.forEach((m, j) => { const f = 440 * 2 ** ((base + m - 69) / 12), s0 = t + j * 0.07;
-    for (const [mul, amp, dec] of [[1, 1, 0.9], [2, 0.12, 0.35]]) {
+    for (const [mul, amp, dec] of [[1, 1, 0.45], [2, 0.12, 0.2]]) {
       const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f * mul;
-      e.gain.setValueAtTime(0, s0); e.gain.linearRampToValueAtTime(0.1 * vel * amp * (j ? 0.6 : 1) * (ok ? 1 : 0.7), s0 + 0.02);
+      e.gain.setValueAtTime(0, s0); e.gain.linearRampToValueAtTime(0.07 * vel * amp * (j ? 0.6 : 1) * (ok ? 1 : 0.7), s0 + 0.02);
       e.gain.exponentialRampToValueAtTime(0.0001, s0 + dec);
       o.connect(e); e.connect(lp); o.start(s0); o.stop(s0 + dec + 0.05); } });
   const now = performance.now(); mic.freeze = Math.max(mic.freeze, now + 280); mic.noFold = now + 1500; mic.cap = micRaw(); mic.capUntil = now + 1000;
@@ -397,8 +397,9 @@ function guideTick() { // pitch follows the next gate, loudness grows as you app
 }
 // on a phone speaker the mic would hear a continuous guide, so it sings each note once, then you answer
 function call(deg, delay) {
-  if (!actx || !soundOn) return; const t = actx.currentTime + delay, f = guideHz(deg), dur = 0.3;
-  for (const [type, amp] of [['sine', 0.16], ['triangle', 0.05]]) { const o = actx.createOscillator(), e = actx.createGain(); o.type = type; o.frequency.value = f;
+  if (!actx || !soundOn) return; const t = actx.currentTime + delay, f = guideHz(deg), dur = 0.38;
+  const vib = actx.createOscillator(), vd = actx.createGain(); vib.frequency.value = 5; vd.gain.value = f * 0.006; vib.connect(vd); vib.start(t); vib.stop(t + dur + 0.05); // gentle vibrato: sounds like a voice, not a chime
+  for (const [type, amp] of [['sine', 0.2], ['triangle', 0.06]]) { const o = actx.createOscillator(), e = actx.createGain(); o.type = type; o.frequency.value = f; vd.connect(o.frequency);
     e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(amp, t + 0.05); e.gain.setValueAtTime(amp, t + dur - 0.12); e.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(e); e.connect(actx.destination); o.start(t); o.stop(t + dur + 0.05); }
   mic.freeze = Math.max(mic.freeze, performance.now() + (delay + dur + 0.05) * 1000);
@@ -733,7 +734,7 @@ function frame(now) {
       H.step(run, inp, dt / n);
     }
     onsets = 0;
-    while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { softNote(n.deg, n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.22); /* sing once the moth has cleared this lamp */ } }
+    while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { softNote(n.deg, n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.5); /* sing after the lamp's note has faded, so it isn't masked */ } }
     guideTick(); ambTick();
     if (run.dead || run.done) { phase = 'dead'; deadT = 0; guideOff(); if (run.dead) ambOff(); if (soundOn && mode === 'touch' && run.dead) { droneOff(); chime(H.midiOf(0) - 13, 0, 0.7); } }
   } else if (phase === 'dead') { deadT += dt; if (run.dead) run.y = Math.max(0.03, run.y - dt * 0.6); if (deadT > (run.done ? 0.4 : 1.0)) finish(); }
