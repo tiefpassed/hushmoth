@@ -185,7 +185,7 @@ function boxes(g, extra) {
 function hit(b, x, y) { const cx = clamp(x, b.x0, b.x1), cy = clamp(y, b.y0, b.y1); return (cx - x) ** 2 + (cy - y) ** 2 < R * R; }
 const MIC_EXTRA = 0.05;
 // Cats hear by real distance: full loudness within R0, then 6 dB quieter per doubling of distance, nothing beyond HEAR.
-const R0 = 0.3, HEAR = 1.1;
+const R0 = 0.2, HEAR = 0.6; // HEAR stays inside the phone-portrait lookahead (~0.8 units), so a cat is always visible before it can hear you
 function catPos(s, z) { const h = s.crs.hush[z], g = s.crs.gates[h.catGate]; if (!g) return null; return { x: g.x + GW / 2, y: g.c - (g.gap + s.extra) / 2 + CAT_H * 0.5 }; }
 function threat(s) { // loudness of you as heard by the nearest sleeping cat, 1 = wakes it
   let best = 0, zi = -1, dist = Infinity;
@@ -649,7 +649,7 @@ let flap = 0;
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const mx = run ? run.x : attractX, my = run ? run.y : 0.55 + Math.sin(T * 1.3) * 0.05;
-  cam = mx - (W * 0.3) / u;
+  cam = mx - (W * 0.25) / u;
   bg(); hushZones(); gates();
   if (crs === daily) for (const [gx, gy] of (store.ghosts[today] || [])) { const X = sx(gx); if (X > -50 && X < W + 50) moth(X, sy(gy), 0, 0, 0.45, true); }
   // notes you played: lilac when in tune, warm ring when not
