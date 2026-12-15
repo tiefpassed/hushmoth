@@ -63,7 +63,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 8</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 9</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -420,14 +420,16 @@ async function openMic() {
   if (!mic.ctx) throw new Error('noaudio');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  await mic.ctx.resume();
-  const src = mic.ctx.createMediaStreamSource(stream);
+  await mic.ctx.resume(); mic.stream = stream;
+  const src = mic.ctx.createMediaStreamSource(stream); mic.src = src;
   mic.an = mic.ctx.createAnalyser(); mic.an.fftSize = 2048;
   // two lowpasses keep the game's own high tinkles (2 kHz and up) out of the pitch and volume readings
   const f1 = mic.ctx.createBiquadFilter(), f2 = mic.ctx.createBiquadFilter(); f1.type = f2.type = 'lowpass'; f1.frequency.value = f2.frequency.value = 1100;
   src.connect(f1); f1.connect(f2); f2.connect(mic.an);
   mic.buf = new Float32Array(2048); mic.ok = true;
 }
+// close the microphone as soon as a flight ends, so the browser's recording indicator goes off
+function closeMic() { if (!mic.ok) return; try { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); } catch (e) {} mic.ok = false; mic.voiced = false; mic.v = H.voicer(); }
 function readMic() {
   if (!mic.ok || performance.now() < mic.freeze) return; // hold the last reading while a tinkle's attack rings
   mic.an.getFloatTimeDomainData(mic.buf);
@@ -514,7 +516,7 @@ function go() {
   if (!practice) { store.days[today] = { pct: 0, cause: 'left', mode, sections: run.sections.slice(), done: false, started: true }; save(); }
 }
 function finish() {
-  guideOff(); ambOff();
+  guideOff(); ambOff(); closeMic();
   droneOff();
   const s = run, res = { pct: H.pct(s), cause: s.cause, mode: s.mode, sections: s.sections.slice(), done: s.done, epi: H.epitaph(s), practice, notes: s.notes.map(n => [n.deg, n.ok ? 1 : 0]), seed: s.crs.seed };
   if (!s.done) { (store.ghosts[today] = store.ghosts[today] || []).push([+s.x.toFixed(3), +s.y.toFixed(3), practice ? 1 : 0]); store.ghosts[today] = store.ghosts[today].slice(-40); }
@@ -547,7 +549,7 @@ const sndUi = () => { $('b-snd').setAttribute('aria-pressed', soundOn); $('b-snd
 $('b-snd').onclick = () => { soundOn = !soundOn; store.sound = soundOn; save(); sndUi(); if (soundOn) { ensureAudio(); chime(H.midiOf(5), 0, 0.8); } }; sndUi();
 $('m-mic').onclick = () => setMode('mic'); $('m-touch').onclick = () => setMode('touch');
 $('b-daily').onclick = () => begin(false); $('b-prac').onclick = () => begin(true); $('b-again').onclick = () => begin(true);
-$('b-home').onclick = home; $('b-calx').onclick = () => { cal = null; home(); };
+$('b-home').onclick = home; $('b-calx').onclick = () => { cal = null; closeMic(); home(); };
 $('b-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('share').textContent); $('b-copy').textContent = 'Copied'; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($('share')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('b-copy').textContent = 'Selected, now copy'; }
