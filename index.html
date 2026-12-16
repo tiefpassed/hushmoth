@@ -64,7 +64,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 15</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 16</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -350,12 +350,16 @@ const fitObs = new ResizeObserver(fit); fitObs.observe($('stagewrap'));
 
 // ---------- audio ----------
 // ---------- lullaby: a small music box with an echo ----------
-let soundOn = store.sound !== false, actx = null, bus = null, drone = null;
+let soundOn = store.sound !== false, actx = null, bus = null, master = null, drone = null;
+// fade a parameter from wherever it is now, never jumping (a jump is an audible click)
+function glideTo(pr, v, tc) { const t = actx.currentTime; if (pr.cancelAndHoldAtTime) pr.cancelAndHoldAtTime(t); else { const c = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(c, t); } pr.setTargetAtTime(v, t, tc); }
 function ensureAudio() { // call inside a tap: iOS only unlocks audio there
   if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC();
     bus = actx.createGain(); bus.gain.value = 0.5; const dl = actx.createDelay(1), fb = actx.createGain(), lp = actx.createBiquadFilter();
     dl.delayTime.value = 0.34; fb.gain.value = 0.32; lp.type = 'lowpass'; lp.frequency.value = 2400;
-    bus.connect(actx.destination); bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(actx.destination); }
+    master = actx.createGain(); master.gain.value = 0.9; const lim = actx.createDynamicsCompressor(); // soft limiter: sums never clip into crackle
+    lim.threshold.value = -12; lim.knee.value = 10; lim.ratio.value = 8; lim.attack.value = 0.01; lim.release.value = 0.3; master.connect(lim); lim.connect(actx.destination);
+    bus.connect(master); bus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master); }
   if (actx.state !== 'running') actx.resume();
   return actx;
 }
@@ -363,7 +367,7 @@ function chime(midi, when, vel) {
   if (!actx) return; const f = 440 * 2 ** ((midi - 69) / 12), t = when || actx.currentTime;
   for (const [mul, amp, dec] of [[1, 1, 2.2], [2, 0.25, 1.0], [5.4, 0.025, 0.15]]) { // tine partials, the top one inharmonic and kept faint
     const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f * mul;
-    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.22 * vel * amp, t + 0.006); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.22 * vel * amp, t + 0.015); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
     o.connect(e); e.connect(bus); o.start(t); o.stop(t + dec + 0.05); }
 }
 // Hum mode feedback: a soft music-box note in your own key, two octaves above your root, so it is always
@@ -371,7 +375,7 @@ function chime(midi, when, vel) {
 // scale note, a gentle third. The mic holds its last reading for 280 ms while the note is loudest.
 function softNote(deg, ok, vel) {
   if (!actx) return; const t = actx.currentTime, base = rootSemi() + 24;
-  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.Q.value = 0.5; lp.connect(actx.destination); // no echo: keep the tail out of the guide's way
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.Q.value = 0.5; lp.connect(master); // no echo: keep the tail out of the guide's way
   const ms = ok ? [H.SCALE[deg], H.SCALE[Math.min(deg + 2, H.SCALE.length - 1)]] : [H.SCALE[deg]];
   ms.forEach((m, j) => { const f = 440 * 2 ** ((base + m - 69) / 12), s0 = t + j * 0.07;
     for (const [mul, amp, dec] of [[1, 1, 0.45], [2, 0.12, 0.2]]) {
@@ -386,11 +390,11 @@ let phones = store.phones === true, guide = null, guideFor = -1;
 const guideHz = deg => 440 * 2 ** (((mode === 'mic' ? rootSemi() : H.ROOT - 12) + H.SCALE[deg] - 69) / 12);
 const continuous = () => soundOn && (mode === 'touch' || phones);
 function guideOn() {
-  if (!actx || guide) return; const g0 = actx.createGain(); g0.gain.value = 0; g0.connect(mode === 'mic' ? actx.destination : bus);
+  if (!actx || guide) return; const g0 = actx.createGain(); g0.gain.value = 0; g0.connect(mode === 'mic' ? master : bus);
   const a = actx.createOscillator(), b = actx.createOscillator(), bg = actx.createGain(); a.type = 'sine'; b.type = 'triangle'; bg.gain.value = 0.35;
   a.connect(g0); b.connect(bg); bg.connect(g0); a.start(); b.start(); guide = { g0, a, b };
 }
-function guideOff() { if (!guide) return; const d = guide; guide = null; const t = actx.currentTime; d.g0.gain.cancelScheduledValues(t); d.g0.gain.setTargetAtTime(0, t, 0.1); d.a.stop(t + 0.6); d.b.stop(t + 0.6); }
+function guideOff() { if (!guide) return; const d = guide; guide = null; const t = actx.currentTime; glideTo(d.g0.gain, 0, 0.1); d.a.stop(t + 0.8); d.b.stop(t + 0.8); }
 function guideTick() { // pitch follows the next gate, loudness grows as you approach it
   if (!guide || !run) return; const gt = run.crs.gates[run.next]; const t = actx.currentTime;
   if (!gt) { guide.g0.gain.setTargetAtTime(0, t, 0.2); return; }
@@ -404,38 +408,43 @@ function call(deg, delay) {
   const vib = actx.createOscillator(), vd = actx.createGain(); vib.frequency.value = 5; vd.gain.value = f * 0.006; vib.connect(vd); vib.start(t); vib.stop(t + dur + 0.05); // gentle vibrato: sounds like a voice, not a chime
   for (const [type, amp] of [['sine', 0.2], ['triangle', 0.06]]) { const o = actx.createOscillator(), e = actx.createGain(); o.type = type; o.frequency.value = f; vd.connect(o.frequency);
     e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(amp, t + 0.05); e.gain.setValueAtTime(amp, t + dur - 0.12); e.gain.linearRampToValueAtTime(0, t + dur);
-    o.connect(e); e.connect(actx.destination); o.start(t); o.stop(t + dur + 0.05); }
+    o.connect(e); e.connect(master); o.start(t); o.stop(t + dur + 0.05); }
   mic.freeze = Math.max(mic.freeze, performance.now() + (delay + dur + 0.05) * 1000);
 }
 // Hum mode on a speaker: night air and crickets, all above 3 kHz, where the mic's lowpass can't hear them
 let amb = null, chirpAt = 0;
 function ambOn() {
-  if (!actx || amb) return; const n = actx.sampleRate * 2, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  if (!actx || amb) return; const n = actx.sampleRate * 4, buf = actx.createBuffer(2, n, actx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } // independent left/right: wide, enveloping air
   const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
-  // soft air: a band from 3.2 to 6 kHz (no hissy top), breathing slowly like a curtain in a draught
-  const h1 = actx.createBiquadFilter(), h2 = actx.createBiquadFilter(), l1 = actx.createBiquadFilter(), l2 = actx.createBiquadFilter();
-  h1.type = h2.type = 'highpass'; h1.frequency.value = h2.frequency.value = 3200; l1.type = l2.type = 'lowpass'; l1.frequency.value = l2.frequency.value = 6000;
-  const g0 = actx.createGain(), br = actx.createGain(), lfo = actx.createOscillator(), dep = actx.createGain();
-  g0.gain.value = 0; g0.gain.linearRampToValueAtTime(1, actx.currentTime + 3);
-  br.gain.value = 0.007; lfo.frequency.value = 0.11; dep.gain.value = 0.004; lfo.connect(dep); dep.connect(br.gain); lfo.start();
-  src.connect(h1); h1.connect(h2); h2.connect(l1); l1.connect(l2); l2.connect(br); br.connect(g0); g0.connect(actx.destination); src.start();
-  amb = { src, g0, lfo }; chirpAt = actx.currentTime + 2;
+  // soft air from 2.4 kHz with a gentle top roll-off (lower sharpness than before), still far above the mic's 1.1 kHz filter
+  const h1 = actx.createBiquadFilter(), h2 = actx.createBiquadFilter(), l1 = actx.createBiquadFilter();
+  h1.type = h2.type = 'highpass'; h1.frequency.value = h2.frequency.value = 2400; l1.type = 'lowpass'; l1.frequency.value = 4200; l1.Q.value = 0.5;
+  const g0 = actx.createGain(), br = actx.createGain(), t0 = actx.currentTime;
+  g0.gain.setValueAtTime(0, t0); g0.gain.linearRampToValueAtTime(1, t0 + 4);
+  br.gain.value = 0.006; // slow, irregular swell: three unrelated slow cycles, like a draught, never a steady pulse
+  const lfos = [[0.031, 0.0018], [0.083, 0.0016], [0.19, 0.0008]].map(([f, d]) => { const o = actx.createOscillator(), dg = actx.createGain(); o.frequency.value = f; dg.gain.value = d; o.connect(dg); dg.connect(br.gain); o.start(); return o; });
+  src.connect(h1); h1.connect(h2); h2.connect(l1); l1.connect(br); br.connect(g0); g0.connect(master); src.start();
+  amb = { src, g0, lfos, breath: false }; chirpAt = t0 + 3;
 }
 function ambTick() { // a distant cricket: rounded pulses, quiet, sparse, drifting left and right
   if (!amb || actx.currentTime + 0.3 < chirpAt) return; const t = chirpAt, f = 3700 + Math.random() * 250, pan = actx.createStereoPanner ? actx.createStereoPanner() : null, vol = 0.006 + Math.random() * 0.006;
-  if (pan) { pan.pan.value = Math.random() * 1.4 - 0.7; pan.connect(actx.destination); }
+  if (pan) { pan.pan.value = Math.random() * 1.4 - 0.7; pan.connect(master); }
   const n = 2 + ((Math.random() * 2) | 0);
   for (let k = 0; k < n; k++) { const o = actx.createOscillator(), e = actx.createGain(), s0 = t + k * 0.09; o.frequency.value = f;
     e.gain.setValueAtTime(0, s0); e.gain.linearRampToValueAtTime(vol, s0 + 0.02); e.gain.linearRampToValueAtTime(0, s0 + 0.06);
-    o.connect(e); e.connect(pan || actx.destination); o.start(s0); o.stop(s0 + 0.08); }
+    o.connect(e); e.connect(pan || master); o.start(s0); o.stop(s0 + 0.08); }
   chirpAt = t + 1.6 + Math.random() * 2.4;
 }
-function ambOff() { if (!amb) return; const a = amb; amb = null; const t = actx.currentTime; a.g0.gain.cancelScheduledValues(t); a.g0.gain.setTargetAtTime(0, t, 0.2); a.src.stop(t + 1); a.lfo.stop(t + 1); }
-function droneOn() { if (!actx || drone) return; const g0 = actx.createGain(); g0.gain.value = 0; g0.connect(bus);
-  const os = [48, 55, 60].map((m, i) => { const o = actx.createOscillator(); o.frequency.value = 440 * 2 ** ((m - 69) / 12); const gg = actx.createGain(); gg.gain.value = [0.06, 0.035, 0.02][i]; o.connect(gg); gg.connect(g0); o.start(); return o; });
-  g0.gain.linearRampToValueAtTime(1, actx.currentTime + 2); drone = { g0, os }; }
-function droneOff() { if (!drone) return; const d = drone; drone = null; const t = actx.currentTime; d.g0.gain.cancelScheduledValues(t); d.g0.gain.setValueAtTime(d.g0.gain.value, t); d.g0.gain.linearRampToValueAtTime(0, t + 1.2); d.os.forEach(o => o.stop(t + 1.3)); }
+function ambOff() { if (!amb) return; const a = amb; amb = null; const t = actx.currentTime; glideTo(a.g0.gain, 0, 0.3); a.src.stop(t + 2); a.lfos.forEach(o => o.stop(t + 2)); }
+// the room swells gently in each breath gap and settles while you hum: a soft cue to breathe out and in
+function breathTick() { const b = !!(run && run.breath);
+  for (const x of [amb, drone]) if (x && x.breath !== b && actx.currentTime > 3) { x.breath = b; glideTo(x.g0.gain, b ? 1.7 : 1, 0.9); } }
+function droneOn() { if (!actx || drone) return; const g0 = actx.createGain(), t0 = actx.currentTime; g0.gain.setValueAtTime(0, t0); g0.connect(bus);
+  // C3, a slightly detuned C3 (a slow 0.2 Hz shimmer, far below roughness), G3, C4
+  const os = [[48, 0, 0.05], [48, 0.2, 0.025], [55, 0, 0.035], [60, 0, 0.018]].map(([m, df, a]) => { const o = actx.createOscillator(); o.frequency.value = 440 * 2 ** ((m - 69) / 12) + df; const gg = actx.createGain(); gg.gain.value = a; o.connect(gg); gg.connect(g0); o.start(); return o; });
+  g0.gain.linearRampToValueAtTime(1, t0 + 3); drone = { g0, os, breath: false }; }
+function droneOff() { if (!drone) return; const d = drone; drone = null; const t = actx.currentTime; glideTo(d.g0.gain, 0, 0.35); d.os.forEach(o => o.stop(t + 2.2)); }
 let replayT = 0;
 function playTune(degs, oks) { if (!ensureAudio()) return; droneOff(); const t0 = actx.currentTime + 0.15; replayT = t0;
   degs.forEach((d, i) => { chime(H.midiOf(d), t0 + i * 0.5 + Math.floor(i / 4) * 0.25, oks && !oks[i] ? 0.6 : 1); }); }
@@ -462,7 +471,9 @@ function readMic() {
   mic.an.getFloatTimeDomainData(mic.buf);
   let s = 0; for (let i = 0; i < mic.buf.length; i++) s += mic.buf[i] * mic.buf[i];
   mic.db = 10 * Math.log10(s / mic.buf.length + 1e-12);
-  const p = H.detectPitch(mic.buf, mic.ctx.sampleRate, 75, 900);
+  // the input is already lowpassed at 1.1 kHz, so a 4x decimated copy loses nothing and cuts the pitch search ~15x (less load, fewer audio dropouts on phones)
+  const dn = mic.buf.length >> 2, dec = mic.dec || (mic.dec = new Float32Array(dn)); for (let i = 0; i < dn; i++) dec[i] = (mic.buf[4 * i] + mic.buf[4 * i + 1] + mic.buf[4 * i + 2] + mic.buf[4 * i + 3]) * 0.25;
+  const p = H.detectPitch(dec, mic.ctx.sampleRate / 4, 75, 900);
   H.voiceStep(mic.v, p, mic.db - mic.floor, performance.now(), cal ? null : mic.center, performance.now() < (mic.noFold || 0)); // hysteresis: breathy hums stay recognised
   mic.voiced = mic.v.on; mic.semis = mic.v.semis;
 }
@@ -770,7 +781,7 @@ function frame(now) {
     }
     onsets = 0;
     while (heard < run.notes.length) { const n = run.notes[heard++]; if (!soundOn) continue; if (mode === 'touch') chime(H.midiOf(n.deg), 0, n.hush ? 0.45 : n.ok ? 1 : 0.7); else { softNote(n.deg, n.ok, n.hush ? 0.5 : 1); const nx = run.crs.gates[run.next]; if (nx && !phones) call(nx.deg, 0.5); /* sing after the lamp's note has faded, so it isn't masked */ } }
-    guideTick(); ambTick();
+    guideTick(); ambTick(); breathTick();
     if (run.dead || run.done) { phase = 'dead'; deadT = 0; guideOff(); if (run.dead) ambOff(); if (soundOn && mode === 'touch' && run.dead) { droneOff(); chime(H.midiOf(0) - 13, 0, 0.7); } }
   } else if (phase === 'dead') { deadT += dt; if (run.dead) run.y = Math.max(0.03, run.y - dt * 0.6); if (deadT > (run.done ? 0.4 : 1.0)) finish(); }
   const flapping = phase === 'idle' || phase === 'over' || (mode === 'mic' ? mic.voiced : hold) || phase === 'count';
