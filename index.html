@@ -64,7 +64,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 16</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 17</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -211,9 +211,16 @@ function step(s, inp, dt) {
     s.noise = Math.max(0, s.noise - 0.6 * dt) + 0.33 * (inp.onsets || 0);
     s.quietFor = inp.hold ? 0 : s.quietFor + dt;
   } else {
-    if (inp.voiced) { const want = clamp((inp.target - s.y) * 7, -1, 1); s.vy += (want - s.vy) * Math.min(1, dt * 20); s.quietFor = 0; s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); }
-    else if (breathAt(s.crs, s.x)) { s.vy += (0 - s.vy) * Math.min(1, dt * 4); s.quietFor = 0; } // breathe: glide level
-    else { s.vy = Math.max(-0.42, s.vy - 0.9 * dt); s.quietFor += dt; }
+    // While the hum is fading out its pitch usually sags; hold the note you had instead of following the sag.
+    const tgt = inp.voiced && inp.fading && s.lastTarget != null ? s.lastTarget : inp.target;
+    if (inp.voiced) { if (!inp.fading) s.lastTarget = inp.target; const want = clamp((tgt - s.y) * 7, -1, 1); s.vy += (want - s.vy) * Math.min(1, dt * 20); s.quietFor = 0; s.rel = 0; if (!inp.fading) { s.wob.push(inp.semis); if (s.wob.length > 90) s.wob.shift(); } }
+    else {
+      // release envelope: when the hum stops, the moth first hovers, then eases into a sink over ~0.5 s, the same every time
+      if (!s.rel) s.vy = Math.max(s.vy, -0.12); s.rel = (s.rel || 0) + dt;
+      const k = Math.min(1, s.rel / 0.5), ease = k * k * (3 - 2 * k);
+      if (breathAt(s.crs, s.x)) { s.vy += (0 - s.vy) * Math.min(1, dt * 4); s.quietFor = 0; } // breathe: glide level
+      else { s.vy += (-0.42 * ease - s.vy) * Math.min(1, dt * 3.5); s.quietFor += dt; }
+    }
     s.breath = breathAt(s.crs, s.x);
     s.noise += ((inp.level || 0) - s.noise) * Math.min(1, dt * 12);
   }
@@ -289,12 +296,16 @@ const semis = f => 12 * Math.log2(f / 440) + 69;
 // note you calibrated (that alone rejects tinkle tails, which read as 600-900 Hz). Octave and
 // octave-plus-fifth slips are folded back; a new note, or a jump of more than 4 semitones, must hold
 // for 3 frames (~50 ms) before it moves the moth; short dropouts are bridged.
-function voicer() { return { on: false, lastV: -1e9, hist: [], semis: 0, cand: [] }; }
+function voicer() { return { on: false, lastV: -1e9, hist: [], semis: 0, cand: [], lvl: 0, fading: false, lh: [] }; }
 function voiceStep(v, p, lvl, now, center, noFold) {
   let st = semis(p.f);
   const ref = v.on ? v.semis : center;
   if (ref != null && !noFold) for (const k of [12, 19, 24]) { if (Math.abs(st - ref - k) < 1.5) st -= k; else if (Math.abs(ref - st - k) < 1.5) st += k; }
   const inRange = center == null || Math.abs(st - center) <= 9; // the tune spans -4..+5 around your note
+    // fading = level falling fast (3 dB in ~100 ms), the shape of a hum ending; humming softer on purpose is slower and keeps steering
+  (v.lh = v.lh || []).push([now, lvl]); while (v.lh.length > 2 && now - v.lh[0][0] > 110) v.lh.shift();
+  v.fading = v.on && (v.fading ? lvl < v.lh[0][1] + 1 || lvl < v.lvl - 6 : lvl < v.lh[0][1] - 3); if (!v.fading) v.lvl = lvl;
+  if (v.fading && v.on) { if (p.clarity > 0.3 && lvl > 1) v.lastV = now; else if (now - v.lastV > 180) { v.on = false; v.hist = []; v.fading = false; } return v; } // hold the note, ignore the sag
   const good = inRange && (v.on ? (p.clarity > 0.45 && lvl > 2) : (p.clarity > 0.65 && lvl > 4));
   if (good) {
     const jump = !v.on || Math.abs(st - v.semis) > 4;
@@ -776,7 +787,7 @@ function frame(now) {
   if (phase === 'count') { countT -= dt; if (countT <= 0) { phase = 'run'; onsets = 0; } }
   else if (phase === 'run') {
     const n = 2; for (let k = 0; k < n; k++) {
-      const inp = mode === 'mic' ? { voiced: mic.voiced, target: micTarget(), level: micLevel(), semis: mic.semis } : { hold, onsets: k === 0 ? onsets : 0 };
+      const inp = mode === 'mic' ? { voiced: mic.voiced, target: micTarget(), level: micLevel(), semis: mic.semis, fading: mic.v.fading } : { hold, onsets: k === 0 ? onsets : 0 };
       H.step(run, inp, dt / n);
     }
     onsets = 0;
