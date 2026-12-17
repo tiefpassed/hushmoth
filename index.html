@@ -64,7 +64,7 @@ pre{background:var(--deep);border-radius:12px;padding:12px 14px;font:16px/1.4 "A
 </head>
 <body>
 <div id="app">
-  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 17</span></header>
+  <header><h1>Hushmoth</h1><span class="mute" id="dayl"></span><span class="mute" style="margin-left:auto;font-size:13px">build 18</span></header>
   <div id="stagewrap"><div id="stage"><canvas id="cv" aria-label="The sleeping house. Hold or hum to fly."></canvas></div></div>
   <div id="hud">
     <div><div class="lab"><span>Through the house</span><span id="pctl">0%</span></div><div id="prog"></div></div>
@@ -365,7 +365,9 @@ let soundOn = store.sound !== false, actx = null, bus = null, master = null, dro
 // fade a parameter from wherever it is now, never jumping (a jump is an audible click)
 function glideTo(pr, v, tc) { const t = actx.currentTime; if (pr.cancelAndHoldAtTime) pr.cancelAndHoldAtTime(t); else { const c = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(c, t); } pr.setTargetAtTime(v, t, tc); }
 function ensureAudio() { // call inside a tap: iOS only unlocks audio there
-  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC();
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    // sound output gets a roomy buffer: with the mic open, Android runs audio in voice-call mode where small buffers underrun, and every underrun is a click in a continuous tone
+    try { actx = new AC({ latencyHint: 'playback' }); } catch (e) { actx = new AC(); }
     bus = actx.createGain(); bus.gain.value = 0.5; const dl = actx.createDelay(1), fb = actx.createGain(), lp = actx.createBiquadFilter();
     dl.delayTime.value = 0.34; fb.gain.value = 0.32; lp.type = 'lowpass'; lp.frequency.value = 2400;
     master = actx.createGain(); master.gain.value = 0.9; const lim = actx.createDynamicsCompressor(); // soft limiter: sums never clip into crackle
@@ -378,7 +380,7 @@ function chime(midi, when, vel) {
   if (!actx) return; const f = 440 * 2 ** ((midi - 69) / 12), t = when || actx.currentTime;
   for (const [mul, amp, dec] of [[1, 1, 2.2], [2, 0.25, 1.0], [5.4, 0.025, 0.15]]) { // tine partials, the top one inharmonic and kept faint
     const o = actx.createOscillator(), e = actx.createGain(); o.frequency.value = f * mul;
-    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.22 * vel * amp, t + 0.015); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.196 * vel * amp, t + 0.015); e.gain.exponentialRampToValueAtTime(0.0001, t + dec);
     o.connect(e); e.connect(bus); o.start(t); o.stop(t + dec + 0.05); }
 }
 // Hum mode feedback: a soft music-box note in your own key, two octaves above your root, so it is always
@@ -463,8 +465,9 @@ function playTune(degs, oks) { if (!ensureAudio()) return; droneOff(); const t0 
 const mic = { v: H.voicer(), freeze: 0, ctx: null, an: null, buf: null, ok: false, floor: -70, limit: -40, center: 57, hum: -45, db: -100, voiced: false, semis: 0, lastV: 0, hist: [] };
 async function openMic() {
   if (mic.ok) { if (mic.ctx.state !== 'running') await mic.ctx.resume(); return; }
-  mic.ctx = ensureAudio(); // created inside the tap, which iOS needs
-  if (!mic.ctx) throw new Error('noaudio');
+  ensureAudio(); // output context, unlocked inside the tap (iOS needs that)
+  if (!mic.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('noaudio'); mic.ctx = new AC(); } // the mic gets its own low-latency context, so listening stays fast
+  mic.ctx.resume();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   await mic.ctx.resume(); mic.stream = stream;
@@ -476,7 +479,7 @@ async function openMic() {
   mic.buf = new Float32Array(2048); mic.ok = true;
 }
 // close the microphone as soon as a flight ends, so the browser's recording indicator goes off
-function closeMic() { if (!mic.ok) return; try { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); } catch (e) {} mic.ok = false; mic.voiced = false; mic.v = H.voicer(); }
+function closeMic() { if (!mic.ok) return; try { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic.ctx.close(); } catch (e) {} mic.ctx = null; mic.ok = false; mic.voiced = false; mic.v = H.voicer(); }
 function readMic() {
   if (!mic.ok || performance.now() < mic.freeze) return; // hold the last reading while a tinkle's attack rings
   mic.an.getFloatTimeDomainData(mic.buf);
@@ -605,7 +608,7 @@ $('b-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('share').textContent); $('b-copy').textContent = 'Copied'; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($('share')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('b-copy').textContent = 'Selected, now copy'; }
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && phase === 'run') { phase = 'count'; countT = 1.6; } if (!document.hidden && mic.ctx) mic.ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && phase === 'run') { phase = 'count'; countT = 1.6; } if (!document.hidden && mic.ctx) mic.ctx.resume(); if (!document.hidden && actx) actx.resume(); });
 
 // ---------- drawing ----------
 const sx = wx => (wx - cam) * u, sy = wy => Hh - 0.08 * u - wy * u;
